@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#101923">
+  <meta name="description" content="OREBOUND — стройте автоматические фабрики на далёком спутнике и отправьте первую ракету на орбиту.">
+  <title>OREBOUND — орбитальная фабрика</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="game.css">
+</head>
+<body>
+  <canvas id="world" aria-label="Игровое поле. Перемещайтесь мышью или клавишами WASD"></canvas>
+  <div class="vignette"></div>
+  <header id="hud">
+    <div id="brand"><img src="mark.svg" alt=""><b>ORE<span>BOUND</span></b></div>
+    <div id="resources" class="metal"></div>
+    <div id="gameControls">
+      <div id="speed" class="metal"></div>
+      <button id="options" class="metal square" data-act="settings" aria-label="Настройки" data-tip="Настройки · Esc"></button>
+    </div>
+  </header>
+  <div id="objective" class="metal"></div>
+  <nav id="shortcuts" aria-label="Меню фабрики"></nav>
+  <div id="radar" class="metal"><canvas id="map" width="360" height="222" aria-label="Мини-карта"></canvas><div class="map-caption"><span><i class="led"></i>Сектор 01</span><button aria-label="К базе" data-tip="Вернуться к базе · H" data-act="home"></button></div></div>
+  <div id="camera"></div>
+  <div id="buildbar">
+    <div id="buildinfo" class="metal" hidden></div>
+    <nav id="tools" class="metal" aria-label="Строительство"></nav>
+  </div>
+  <aside id="panel" class="metal" hidden></aside>
+  <div id="cinema" hidden></div><div id="toasts" aria-live="polite"></div>
+  <div id="hint" hidden></div>
+  <div id="shade" hidden><section id="modal" role="dialog" aria-modal="true" class="metal"></section></div>
+  <div id="loading"><img src="mark.svg" alt=""><strong>OREBOUND</strong><span>Загрузка сектора…</span></div>
+  <input id="import" type="file" accept=".json,application/json" hidden>
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>
