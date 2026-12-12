@@ -1,4 +1,10 @@
-import { TECH, LANES, canLearn, scienceGrant } from './research.js';
+import { projectCost, tracked, available } from './milestones.js';
+import { colony } from './colony.js';
+import { claimLabel, tip } from './campaign.js';
+import { journal, ending } from './journal.js';
+import { atlas } from './atlas.js';
+import { regionAt } from './world.js';
+import { TECH, LANES, canLearn } from './research.js';
 import { icon, partIcon } from './items.js';
 import { svg } from './glyphs.js';
 import {
@@ -7,7 +13,6 @@ import {
   STAGES,
   BUILDINGS as B,
   RECIPES,
-  stageReward,
   recipeTime,
   draw,
   generation,
@@ -24,20 +29,25 @@ import {
   enabled,
   tunnelPeer,
   tunnelEntry,
+  RAW_STAGE,
+  isLocal,
+  isFluid,
+  meetsStage,
+  stageCount,
+  flowCount,
 } from './sim.js';
 import { fixed, design, costOf, oreFor, check, starterChip } from './plans.js';
 
 export const $ = (id) => document.getElementById(id);
 export const item = (id) => (PARTS[id] ? partIcon(PARTS[id]) : icon(id));
 export const num = (n) => String(n).padStart(2, '0');
-export const ready = (s, need) => Object.entries(need).every(([id, n]) => s.stock[id] >= n);
 const counted = (id, title = '') =>
   `<span class="amount" title="${title || ITEMS[id].name}">${item(id)}<b data-stock="${id}"></b></span>`;
 const text = (id, t) => {
   const el = $(id);
   if (el && el.textContent !== String(t)) el.textContent = t;
 };
-const compact = (n) => (n < 10000 ? n : (n / 1000).toFixed(1) + 'k');
+const compact = (n) => (n < 10000 ? n : n < 1e6 ? (n / 1000).toFixed(1) + 'k' : (n / 1e6).toFixed(1) + 'M');
 export const amounts = (o) =>
   Object.entries(o)
     .filter(([, n]) => n > 0)
@@ -46,6 +56,7 @@ export const amounts = (o) =>
 const arrow = (d) =>
   `<span class="arrow" style="--angle:${[26, 136, 206, 316][d]}deg">${svg('arrow-right', 21)}</span>`;
 const buttons = [
+  ['atlas', 'map', 'Карта архипелага', 'M'],
   ['inventory', 'boxes', 'Склад', 'I'],
   ['orders', 'shapes', 'Заказы', 'O'],
   ['tech', 'flask-conical', 'Исследования', 'T'],
@@ -58,6 +69,7 @@ const groups = [
   ['Добыча и энергия', ['miner', 'smelter', 'solar', 'reactor']],
   ['Логистика', ['belt', 'splitter', 'loader', 'depot', 'bridge', 'sorter', 'tunnel']],
   ['Производство', ['assembler', 'processor', 'lab', 'launchpad']],
+  ['Промышленность', ['pump', 'pipe', 'kiln', 'foundry', 'refinery', 'chemical', 'matrix', 'dock']],
   ['Фигурные детали', ['cutter', 'turner', 'painter']],
 ];
 const span = (t, cls = '') => `<span class="${cls}">${t}</span>`;
@@ -66,10 +78,10 @@ const close = btn('close', svg('x', 20), 'close', 'aria-label="Закрыть"')
 const sub = (t) => `<h3 class="subhead">${t}</h3>`;
 const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
 const bar = (id) => `<span class="track"><i id="${id}"></i></span>`;
-const req = (id, n) =>
+const req = (id, n, f) =>
   btn(
-    'recipe ' + id,
-    `${item(id)}<span>${ITEMS[id].name}</span><b><span data-stock="${id}" class="bright"></span> <span>/ ${n}</span></b>${bar('bar-' + id)}`,
+    id === 'science' ? 'activeGoal' : 'recipe ' + id,
+    `${item(id)}<span>${ITEMS[id]?.name || 'Наука'}</span><b><span class="bright"></span> <span>/ ${n}</span></b>${bar('bar-' + id)}${f ? '<small class="flow-target">За 60 с <span><b data-flow="' + id + '" data-limit="' + f + '"></b> / ' + f + '</span></small>' : ''}`,
     'req',
     `data-goal="${id}" data-max="${n}"`
   );
@@ -108,7 +120,7 @@ export function initHUD() {
     btn('speed 0', svg('pause', 18), '', 'data-tip="Пауза · Пробел" aria-label="Пауза"') +
     [1, 2, 4].map((n) => btn('speed ' + n, n + '×', '', 'data-tip="Скорость ×' + n + '"')).join('');
   $('options').innerHTML = svg('settings', 23);
-  $('radar').querySelector('button').innerHTML = svg('locate-fixed', 17);
+  $('radar').querySelector('[data-act=home]').innerHTML = svg('locate-fixed', 17);
   $('shortcuts').innerHTML = buttons
     .map(([p, i, t, k]) =>
       btn(
@@ -202,45 +214,101 @@ export function buildInfo(ui) {
     (removable || fixed.includes(tool)
       ? ''
       : arrow(dir) + btn('rotate', svg('rotate-cw', 16) + ' R', '', 'aria-label="Повернуть"')) +
-    (tool === 'belt' ? span('Ведите по клеткам', 'build-help') : '') +
+    (['belt', 'pipe'].includes(tool) ? span('Ведите по клеткам', 'build-help') : '') +
     btn('close', svg('x', 16), '', 'aria-label="Отменить"');
 }
+
 export function objective(s) {
-  const st = STAGES[s.stage];
+  const id = tracked(s),
+    main = id === 'main',
+    tech = TECH[id],
+    st = STAGES[s.stage],
+    next = STAGES[s.stage + 1];
+  const title = main ? (s.won ? 'Повторный запуск' : st.name) : tech.name;
+  const requirements = main ? st.need : projectCost(id);
+  const number = main ? s.stage : tech.stage;
+  const caption = main
+    ? s.won
+      ? 'Свободная игра'
+      : 'Этап ' + num(number + 1) + ' / ' + num(STAGES.length)
+    : 'Исследование · ' + num(number + 1);
+  const buttonTitle =
+    svg(main ? ([6, 14].includes(number) ? 'rocket' : 'package') : 'flask-conical', 17) +
+    (main ? claimLabel(number) : 'Изучить');
   $('objective').innerHTML =
     btn(
-      'panel stages',
-      `<span class="eyebrow">${svg(s.won ? 'trophy' : 'layers-3', 16)}${s.won ? 'СВОБОДНАЯ ИГРА' : 'ЭТАП ' + num(s.stage + 1) + '<span class="sep">/ ' + num(STAGES.length) + '</span>'}</span><strong>${s.won ? 'Повторный запуск' : st.name}</strong><span class="end">${svg('chevron-right', 18)}</span>`,
+      'activeGoal',
+      '<span class="eyebrow">' +
+        svg(main ? 'layers-3' : 'flask-conical', 16) +
+        caption +
+        '</span><strong>' +
+        title +
+        '</strong><span class="end">' +
+        svg('chevron-right', 18) +
+        '</span>',
       'object-head',
-      'aria-label="Этапы развития"'
+      'aria-label="Активная цель"'
     ) +
     '<div id="requirements">' +
-    Object.entries(st.need)
-      .map(([id, n]) => req(id, n))
+    Object.entries(requirements)
+      .map(([k, n]) => req(k, n, main && st.flow?.[k]))
       .join('') +
+    btn(main ? 'advance' : 'fund ' + id, buttonTitle, 'primary', 'id="claim" hidden') +
+    '</div>' +
+    btn('activeGoal', svg('route', 15) + '<span id="nextAction"></span>', 'action-tip') +
+    (!main
+      ? btn('selectTier ' + s.stage, svg('layers-3', 14) + 'Главная · ' + st.name, 'onward lyra')
+      : s.won
+        ? btn('colony', svg('earth', 16) + 'Лира · ' + colony(s).name, 'onward lyra')
+        : next
+          ? btn(
+              'selectTier ' + (s.stage + 1),
+              '<small>Далее · ' +
+                num(s.stage + 2) +
+                '</small><span>' +
+                amounts(next.need) +
+                '</span>' +
+                svg('chevron-right', 14),
+              'onward'
+            )
+          : '') +
+    '<div class="goal-links">' +
+    btn('goals', svg('grid-2x2', 16) + 'Цели развития<kbd>U</kbd>', 'open-journal') +
     btn(
-      'advance',
-      svg(s.stage === 6 ? 'rocket' : 'package', 17) + (s.stage === 6 ? 'Запустить ракету' : 'Отгрузить'),
-      'primary',
-      'id="claim" hidden'
+      'chapter',
+      svg('book-open', 17),
+      'hud-story',
+      'data-tip="Журнал экспедиции · J" aria-label="Журнал экспедиции"'
     ) +
     '</div>';
 }
 export function refresh(ui) {
-  const { s, view, panel, selection, speed } = ui;
-  const p = power(s);
+  const { s, view, panel, selection, speed } = ui,
+    p = power(s);
+  const id = tracked(s),
+    main = id === 'main';
   document.querySelectorAll('[data-stock]').forEach((el) => {
     const n = compact(s.stock[el.dataset.stock]);
     if (el.textContent !== String(n)) el.textContent = n;
   });
   document.querySelectorAll('[data-goal]').forEach((el) => {
-    const n = Math.min(1, s.stock[el.dataset.goal] / +el.dataset.max);
+    const count = available(s, el.dataset.goal, main);
+    const n = Math.min(1, count / +el.dataset.max);
     const track = el.querySelector('.track');
+    const display = el.querySelector('.bright');
+    if (display.textContent !== String(compact(count))) display.textContent = compact(count);
     track.classList.toggle('done', n >= 1);
     track.firstChild.style.width = n * 100 + '%';
   });
-  text('draw', p.used);
-  text('capacity', '/ ' + p.total + ' МВт');
+  text('nextAction', main ? tip(s, p) : TECH[id].desc);
+  text('region', 'Карта · ' + num(regionAt(view.target.x, view.target.z) + 1) + ' · M');
+  document.querySelectorAll('[data-flow]').forEach((el) => {
+    const n = flowCount(s, el.dataset.flow);
+    el.classList.toggle('good', n >= +el.dataset.limit);
+    if (el.textContent !== String(n)) el.textContent = n;
+  });
+  text('draw', compact(p.used));
+  text('capacity', '/ ' + compact(p.total) + ' МВт');
   text('zoom', Math.round(view.zoom * 100) + '%');
   $('draw').classList.toggle('bad', p.used > p.total);
   $('speed')
@@ -257,16 +325,16 @@ export function refresh(ui) {
           (id === 'orders' && s.stage > 0 && s.stock[order(s).item] >= order(s).count)
       );
     });
-  text('techPoints', Math.floor(s.science));
+  text('techPoints', compact(Math.floor(s.science)));
   if ($('pasteBtn')) $('pasteBtn').disabled = !ui.clip?.length;
-  const done = ready(s, STAGES[s.stage].need);
+  const done = main ? meetsStage(s) : !canLearn(s, id);
   $('claim').hidden = !done;
-  if ($('panelClaim')) $('panelClaim').disabled = !done;
+  $('nextAction').parentElement.hidden = done;
   if ($('quickChip')) $('quickChip').disabled = !!check(s, starterChip, 'chip');
 
   text('duration', formatted(s.t));
   document.querySelectorAll('[data-manual]').forEach((el) => {
-    el.disabled = s.stock[el.dataset.manual] >= MANUAL_LIMIT[el.dataset.manual];
+    el.disabled = stageCount(s, el.dataset.manual) >= MANUAL_LIMIT[el.dataset.manual];
   });
 
   if ($('deliverOrder')) $('deliverOrder').disabled = s.stage < 1 || s.stock[order(s).item] < order(s).count;
@@ -335,7 +403,7 @@ function inspect(ui, b) {
         )
       : note('Поставьте второй туннель в том же направлении. Оставьте между ними от 1 до 6 клеток.');
   }
-  if (b.type === 'miner') out += deposit(s.ores[ui.selection]);
+  if (['pump', 'miner'].includes(b.type)) out += deposit(s.ores[ui.selection]);
   if (!['solar', 'reactor', 'hub', 'depot'].includes(b.type)) {
     out +=
       row('Прогресс', '<span id="workPercent"></span>') +
@@ -377,7 +445,10 @@ function inspect(ui, b) {
       '</div>';
     if (RECIPES[b.recipe] && !['loader', 'sorter'].includes(b.type)) out += recipeLine(b.recipe, s);
   }
-  if (b.type === 'hub') out += btn('panel inventory', svg('boxes') + 'Открыть склад', 'primary wide');
+  if (b.type === 'hub')
+    out +=
+      btn('goals', svg('layers-3') + 'Цели развития', 'primary wide') +
+      btn('panel inventory', svg('boxes') + 'Открыть склад', 'primary wide');
   if (b.type === 'lab') out += btn('panel tech', svg('flask-conical') + 'Исследования', 'primary wide');
   out += automation(s, b);
   if (b.type !== 'hub')
@@ -397,7 +468,7 @@ function automation(s, b) {
     count: 50,
   };
   const items = Object.keys(ITEMS).filter(
-    (id) => !PARTS[id] || id === rule.item || s.stock[id] > 0 || order(s).item === id
+    (id) => !isLocal(id) && (!PARTS[id] || id === rule.item || s.stock[id] > 0 || order(s).item === id)
   );
   const options = items
     .map((id) => `<option value="${id}" ${rule.item === id ? 'selected' : ''}>${ITEMS[id].name}</option>`)
@@ -437,6 +508,13 @@ function quickChip(s) {
   );
 }
 function planNote(id, stage) {
+  const local = Object.keys(RECIPES[id]?.input || {}).filter(isLocal);
+  if (local.length)
+    return (
+      'Чертёж ставит цех и приёмник. Подведите сырьё к свободным сторонам вручную. ' +
+      local.map((k) => ITEMS[k].name + ' — ' + (isFluid(k) ? 'насос и труба' : 'бур и лента')).join('. ') +
+      '.'
+    );
   return (
     (oreFor[id]
       ? 'Поставьте бур на залежь «' + ITEMS[oreFor[id]].name + '». '
@@ -446,13 +524,33 @@ function planNote(id, stage) {
       : 'Соедините выход с базой напрямую или лентой.')
   );
 }
+function resource(s, id) {
+  const locked = RAW_STAGE[id] > s.stage;
+  return (
+    deposit(id) +
+    note(
+      isLocal(id)
+        ? 'Доставляйте сырьё прямо в цех по ' +
+            (isFluid(id) ? 'трубе.' : 'ленте.') +
+            ' На общем складе оно не хранится.'
+        : 'Запас не уменьшается. Можно поставить несколько буров на одну жилу.'
+    ) +
+    (locked
+      ? note('Добыча откроется на этапе ' + (RAW_STAGE[id] + 1) + '.')
+      : isFluid(id)
+        ? btn('tool pump', 'Поставить насос', 'primary wide') +
+          btn('tool pipe', 'Проложить трубу', 'keybutton wide')
+        : btn('tool miner', 'Поставить бур', 'primary wide')) +
+    btn('atlas ' + id, svg('map', 17) + 'Найти месторождения', 'keybutton wide')
+  );
+}
 function production(ui, id) {
   const { s } = ui,
     part = PARTS[id],
     r = RECIPES[id];
   let html =
     `<div class="part-large">${item(id)}<h2>${ITEMS[id].name}</h2></div>` + row('На складе', counted(id));
-  if (!r && !part) return html + deposit(id) + btn('tool miner', 'Поставить бур', 'primary wide');
+  if (!r && !part) return resource(s, id);
   if (part) return html + btn('panel orders', 'Открыть заказы', 'primary wide');
   html += sub('Производство') + recipeLine(id, s) + row('Здание', B[r.building].name);
   html +=
@@ -465,9 +563,7 @@ function production(ui, id) {
             ITEMS[k].name +
             ' × ' +
             n +
-            '<span>В наличии <b data-stock="' +
-            k +
-            '"></b></span>' +
+            (isLocal(k) ? '<span>Локально</span>' : '<span>В наличии <b data-stock="' + k + '"></b></span>') +
             svg('chevron-right', 15),
           'listitem'
         )
@@ -538,7 +634,9 @@ function listPlans(s) {
   );
 }
 function inventory(s) {
-  const ids = Object.keys(ITEMS).filter((id) => !PARTS[id] || s.stock[id]);
+  const ids = Object.keys(ITEMS).filter(
+    (id) => !isLocal(id) && ((!PARTS[id] && !(RECIPES[id]?.stage > s.stage)) || s.stock[id])
+  );
   return (
     statTabs('inventory') +
     sub('Запасы') +
@@ -575,7 +673,12 @@ function rates(s) {
     sub('Выпуск и поставки') +
     '<div class="stats"><small>Предмет</small><small>За мин</small><small>Всего</small><small>На базу</small>' +
     Object.keys(ITEMS)
-      .filter((id) => !PARTS[id] || s.crafted[id] || s.delivered[id])
+      .filter(
+        (id) =>
+          (!PARTS[id] && (RECIPES[id]?.stage ?? RAW_STAGE[id] ?? 0) <= s.stage) ||
+          s.crafted[id] ||
+          s.delivered[id]
+      )
       .map(
         (id) =>
           `<span>${item(id)}${ITEMS[id].name}</span><span id="rate-${id}"></span><span id="made-${id}"></span><span id="sent-${id}"></span>`
@@ -593,19 +696,29 @@ const arts = [
   ['solar', 'battery', 'wire', 'glass', 'reactor', 'core', 'power'],
   ['science', 'plate', 'lens', 'painter', 'quartz', 'lab', 'rocket'],
 ];
+const extendedArt = [
+  ['kiln', 'refinery', 'chemical', 'foundry', 'matrix', 'ingot', 'dock', 'ark'],
+  ['pump', 'pipe', 'belt', 'miner', 'loader', 'oil', 'titanium', 'tunnel'],
+  ['battery', 'solar', 'acid', 'alloy', 'reactor', 'wafer', 'core', 'cell'],
+  ['lens', 'coke', 'glass', 'lab', 'optics', 'quantum', 'computer', 'science'],
+];
 const tints = ['#ffc452', '#62caff', '#64e9bb', '#c397ff'];
 function techTree(ui) {
   const { s, view } = ui,
-    ids = Object.keys(TECH);
+    later = TECH[ui.node].stage >= 7,
+    start = later ? 7 : 0,
+    count = later ? 8 : 7,
+    all = Object.keys(TECH),
+    ids = all.filter((k) => TECH[k].stage >= 7 === later);
   const selected = ui.node,
     t = TECH[selected],
     done = s.tech?.[selected];
   const art = (n) => {
-    const a = arts[n.lane][n.stage];
+    const a = later ? extendedArt[n.lane][n.stage - 7] : arts[n.lane][n.stage];
     return view.pictures[a] ? `<img src="${view.pictures[a]}" alt="">` : item(a);
   };
   const accent = (l) => '--tint:' + tints[l];
-  const x = (n) => 8 + n.stage * 14,
+  const x = (n) => ((n.stage - start + 0.5) * 100) / count,
     y = (n) => 12.5 + n.lane * 25;
   const wires = ids
     .map((id) => {
@@ -647,12 +760,15 @@ function techTree(ui) {
     .join('');
   const err = canLearn(s, selected);
   const rowNames = LANES.map((l, i) => `<span style="${accent(i)}"><i></i>${l}</span>`).join('');
-  const headings = STAGES.map(
-    (st, i) =>
-      `<span class="${i === s.stage ? 'active' : i < s.stage ? 'past' : ''}" title="${st.name}">${i > s.stage ? svg('lock', 12) : i < s.stage ? svg('check', 13) : svg('layers-3', 15)} Этап ${num(i + 1)}</span>`
-  ).join('');
-  return `<div class="panel-top">${svg('flask-conical', 23)}<h2>Исследования</h2><span class="learned-count">${ids.filter((id) => s.tech?.[id]).length} / ${ids.length} изучено</span><b class="point-count">${item('science')} ${Math.floor(s.science)} <small>очков науки</small></b>${close}</div>
-    <div class="tree-scroll"><div class="tree-area"><div class="columns">${headings}</div><div class="lanes">${rowNames}</div><div class="tech-grid"><svg class="links" viewBox="0 0 1000 400" fill="none" preserveAspectRatio="none">${wires}</svg>${nodes}</div></div></div>
+  const headings = STAGES.slice(start, start + count)
+    .map((st, j) => {
+      const i = start + j;
+      return `<span class="${i === s.stage ? 'active' : i < s.stage ? 'past' : ''}" title="${st.name}">${i > s.stage ? svg('lock', 12) : i < s.stage ? svg('check', 13) : svg('layers-3', 15)} Этап ${num(i + 1)}</span>`;
+    })
+    .join('');
+  return `<div class="panel-top">${svg('flask-conical', 23)}<h2>Исследования</h2><span class="learned-count">${all.filter((id) => s.tech?.[id]).length} / ${all.length} изучено</span><b class="point-count">${item('science')} ${Math.floor(s.science)} <small>очков науки</small></b>${close}</div>
+    <div class="tree-page">${btn('gridPage early', 'База · 01–07', later ? '' : 'chosen')}${btn('gridPage late', 'Архипелаг · 08–15', later ? 'chosen' : '')}</div>
+    <div class="tree-scroll"><div class="tree-area ${later ? 'advanced' : ''}"><div class="columns">${headings}</div><div class="lanes">${rowNames}</div><div class="tech-grid"><svg class="links" viewBox="0 0 1000 400" fill="none" preserveAspectRatio="none">${wires}</svg>${nodes}</div></div></div>
     <div class="detail" style="${accent(t.lane)}"><div class="big-art">${art(t)}</div>
       <div class="tech-copy"><div class="eyebrow">${LANES[t.lane]} · Этап ${num(t.stage + 1)}</div><h2>${t.name}</h2><p>${t.desc}</p>
       <div class="pre">${prereqs || 'Очки дают поставки, заказы и лаборатории.'}</div></div>
@@ -690,46 +806,14 @@ function orders(s) {
       : row('Цена чертежа', amounts(costOf(blocks))) + planButton(id, s.stage))
   );
 }
-function unlocks(index) {
-  return [
-    ...Object.values(B)
-      .filter((b) => b.stage === index && b.name !== 'База')
-      .map((b) => b.name),
-    ...Object.entries(RECIPES)
-      .filter(([id, r]) => r.stage === index && !PARTS[id])
-      .map(([, r]) => r.name),
-  ].join(' · ');
-}
-function stages(s) {
-  const st = STAGES[s.stage];
-  const description =
-    s.stage === 0
-      ? 'Доставьте пластины и провод на базу. Нажмите на нужный предмет, чтобы открыть чертёж.'
-      : st.desc;
-  return (
-    `<div class="eyebrow">${s.won ? 'СВОБОДНАЯ ИГРА' : 'ЭТАП ' + num(s.stage + 1)}</div><h2>${st.name}</h2><p>${description}</p>` +
-    Object.entries(st.need)
-      .map(([id, n]) =>
-        btn(
-          'recipe ' + id,
-          item(id) + ITEMS[id].name + `<b data-stock="${id}"></b> / ${n}` + svg('chevron-right', 16),
-          'listitem'
-        )
-      )
-      .join('') +
-    row('Награда', amounts({ ...stageReward(s), science: scienceGrant(s.stage, s) })) +
-    btn('advance', s.stage === 6 ? 'Запустить ракету' : 'Отгрузить', 'primary wide', 'id="panelClaim"') +
-    quickChip(s) +
-    btn('panel tech', svg('flask-conical', 16) + 'Открыть исследования', 'keybutton wide') +
-    sub('Развитие базы') +
-    STAGES.map(
-      (st, i) =>
-        `<div class="stage ${i === s.stage ? 'current' : ''}"><span>${s.won || i < s.stage ? svg('check', 17) : num(i + 1)}</span><div><h3>${st.name}</h3><p>${unlocks(i)}</p><div class="amounts">${amounts(st.need)}</div></div></div>`
-    ).join('')
-  );
-}
+
 const help = () => `
   <h2>С чего начать</h2>
+  ${btn('goals', svg('grid-2x2', 17) + 'Выбрать цель развития', 'primary wide')}
+  <p>Откройте этап и выберите карточку. Главная поставка открывает следующий этап. Четыре исследования улучшают фабрику. Нажмите на награду, чтобы рассмотреть её, или на стоимость, чтобы открыть рецепт.</p>
+  <p>В «Активной цели» можно внести часть груза. Зарезервированные предметы сохраняются при смене цели. Верните их на склад перед использованием в цехах.</p>
+  ${btn('chapter', svg('book-open', 17) + 'Задачи и расчёт материалов', 'keybutton wide')}
+  ${btn('atlas', svg('map', 17) + 'Острова и месторождения', 'keybutton wide')}
   <p>Для первой отгрузки нужны пластины и провод. Когда оба счётчика заполнятся, нажмите «Отгрузить». Нажмите на предмет в цели, чтобы увидеть его рецепт и чертёж.</p>
   ${note('Жилы бесконечны. Ставьте дополнительные буры на соседние клетки того же цвета.')}
   ${sub('Исследования')}<p>Нажмите T и выберите две первые технологии. Отгрузки открывают столбцы сетки и дают очки науки. Со второго этапа стройте лаборатории. Чтобы изучить технологию с двумя входами, откройте обе предыдущие.</p>
@@ -739,6 +823,8 @@ const help = () => `
   <p>Выгрузчики берут предметы со склада, приёмники возвращают их туда. Нажмите на станок без инструмента в руке, чтобы сменить рецепт и проверить его состояние.</p>
   ${sub('Управление')}
   ${[
+    ['Цели развития', 'U'],
+    ['Журнал · карта', 'J · M'],
     ['Камера', 'WASD / перетаскивание'],
     ['Масштаб', 'Колесо / два пальца'],
     ['Построить или выбрать', 'ЛКМ / касание'],
@@ -759,6 +845,9 @@ const help = () => `
   ]
     .map(([a, b]) => row(a, b))
     .join('')}
+  ${sub('Архипелаг')}
+  <p>На карте M выберите любую из четырёх равнин 33 × 33. Общий склад и энергосеть доступны повсюду. На этапе 08 откроется местное сырьё. От насоса ведите трубу с водой или нефтью, от бура ведите ленту. Чертежи оставляют для этих входов свободные стороны.</p>
+  <p>Вторая половина кампании требует запаса и темпа поставок. Считаются новые изделия, дошедшие до приёмника за последние 60 игровых секунд. Повторный провоз товара со склада не учитывается. Расчёт в журнале подскажет, сколько потребуется параллельных линий.</p>
   ${sub('Автоматика')}
   <p>В панели станка включите условие по запасу. Например, при пороге «Микросхема меньше 50» сборщик остановится на 50 и возобновит работу при расходе. Выключенное здание не потребляет энергию.</p>
   <p>Сортировщик отправляет выбранный предмет прямо, остальные — в стороны. Два туннеля, направленные одинаково, проведут ленту под препятствием.</p>
@@ -773,13 +862,7 @@ export function panelContent(ui) {
       data = ['Постройка', 'settings-2', inspect(ui, s.buildings[selection])];
       break;
     case 'deposit':
-      data = [
-        'Месторождение',
-        'pickaxe',
-        deposit(s.ores[selection]) +
-          note('Запас не уменьшается. Чтобы ускорить добычу, поставьте несколько буров на одну жилу.') +
-          btn('tool miner', 'Поставить бур', 'primary wide'),
-      ];
+      data = ['Месторождение', 'pickaxe', resource(s, s.ores[selection])];
       break;
     case 'inventory':
       data = ['Ресурсы', 'boxes', inventory(s)];
@@ -788,9 +871,6 @@ export function panelContent(ui) {
       data = ['Сводка', 'chart-column', rates(s)];
       break;
 
-    case 'stages':
-      data = ['Этапы развития', 'layers-3', stages(s)];
-      break;
     case 'orders':
       data = ['Заказы', 'shapes', orders(s)];
       break;
@@ -858,11 +938,9 @@ export function modalContent(ui) {
       actionable(btn('settings', 'Отмена', 'keybutton') + btn('restore', 'Загрузить', 'primary')) +
       '</div>'
     );
-  if (modal === 'win')
-    return (
-      prepTitle('Запуск выполнен', 'rocket') +
-      `<div class="panel-inner victory">${item('rocket')}<h2>Орбита достигнута!</h2><p>Фабрика работает автономно. Продолжайте выполнять заказы, улучшайте линии и запускайте новые ракеты.</p>${row('Время', formatted(s.t))}${row('Ракет запущено', s.launches)}${row('Заказов выполнено', s.orders)}${btn('close', 'Продолжить игру', 'primary wide')}</div>`
-    );
+  if (modal === 'atlas') return atlas(ui);
+  if (modal === 'story') return journal(ui);
+  if (modal === 'win') return ending(s, formatted(s.t));
   return (
     prepTitle('Настройки', 'settings') +
     '<div class="panel-inner">' +

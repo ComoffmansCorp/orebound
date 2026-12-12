@@ -147,7 +147,7 @@ function makeSky() {
 
 // All smoke and sparks are deterministic functions of elapsed time. Two
 // instanced billboards suffice regardless of the frame rate or particle count.
-class Spray {
+export class Spray {
   constructor(parent, additive, limit = 460) {
     const geometry = new T.InstancedBufferGeometry();
     const plane = new T.PlaneGeometry(1, 1);

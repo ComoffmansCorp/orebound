@@ -1,3 +1,4 @@
+import { INDUSTRY_ITEMS, INDUSTRY_DEFAULTS } from './industry.js';
 import {
   BUILDINGS as B,
   RECIPES,
@@ -10,10 +11,14 @@ import {
   canPlace,
   availableRecipes,
   validRule,
+  validFlow,
+  isFluid,
+  isLocal,
+  RAW_STAGE,
   STAGES,
   UPGRADES,
 } from './sim.js';
-import { validTech } from './research.js';
+import { TECH, validTech } from './research.js';
 import { obstruction, ores } from './world.js';
 
 export const fixed = ['hub', 'lab', 'depot', 'reactor', 'solar', 'bridge'];
@@ -35,6 +40,13 @@ export function design(id, stage) {
     add('belt', 1, 0);
     add('smelter', 2, 0, 0, id);
     if (stage >= 2) add('depot', 3, 0);
+  } else if (Object.keys(RECIPES[id].input).some(isLocal)) {
+    // Leave the physical inputs free. Nothing is teleported from a well.
+    const r = RECIPES[id];
+    add(r.building, 0, 0, 0, id);
+    add('depot', 1, 0);
+    const free = Object.keys(r.input).filter((k) => !isLocal(k));
+    if (free.length) add('loader', 0, 1, 3, free[0]);
   } else {
     const r = RECIPES[id];
     add(r.building, 0, 0, 0, id);
@@ -102,6 +114,16 @@ export function readSave(raw) {
   const data = JSON.parse(raw);
   if (data?.format !== 'orebound-1') throw Error('format');
   const s = data.game;
+  // Version one ended with a rocket. Old completed campaigns resume with
+  // their inventory and factory intact at the start of the archipelago.
+  const legacy = data.format === 'orebound-1' && s.flow === undefined;
+  if (legacy) {
+    for (const o of [s.stock, s.crafted, s.delivered]) for (const id in INDUSTRY_ITEMS) o[id] ??= 0;
+    if (s.stage === 6 && s.won && s.launches > 0) {
+      s.won = false;
+      s.stage = 7;
+    }
+  }
   const fail = () => {
     throw Error('damaged');
   };
@@ -119,11 +141,34 @@ export function readSave(raw) {
     s.buildings['0,-1']?.type !== 'hub'
   )
     fail();
-  if (!validTech(s)) fail();
+  if (s.settlements !== undefined && (!s.won || !natural(s.settlements))) fail();
+  if (
+    s.tracked !== undefined &&
+    (typeof s.tracked !== 'string' || !Object.hasOwn(TECH, s.tracked) || TECH[s.tracked].stage > s.stage)
+  )
+    fail();
+  if (
+    s.archive !== undefined &&
+    (!Array.isArray(s.archive) ||
+      s.archive.length > 5 ||
+      new Set(s.archive).size !== s.archive.length ||
+      s.archive.some((i) => !natural(i) || i >= 5 || s.stage < 3 * i + 2))
+  )
+    fail();
+  if (!validTech(s) || !validFlow(s)) fail();
+  s.flow ??= {};
+  if (Object.keys(RAW_STAGE).some((id) => s.stock[id] !== 0)) fail();
   s.tech ??= {};
   for (let id in UPGRADES) if (!direction(s.upgrades[id])) fail();
   for (let o of [s.stock, s.crafted, s.delivered])
     if (!validCounts(o) || Object.keys(ITEMS).some((id) => !natural(o[id]))) fail();
+  if (s.pledged !== undefined) {
+    if (!validCounts(s.pledged)) fail();
+    const { need } = STAGES[s.stage];
+    for (const [id, n] of Object.entries(s.pledged)) {
+      if (!Object.hasOwn(need, id) || n === 0 || n > need[id] || !natural(s.stock[id] + n)) fail();
+    }
+  }
   for (const [k, b] of Object.entries(s.buildings)) {
     if (
       typeof b.type !== 'string' ||
@@ -147,7 +192,10 @@ export function readSave(raw) {
       (b.type === 'hub' && (b.paused || b.rule))
     )
       fail();
-    if ((b.type === 'miner' && !ores[k]) || (b.type === 'hub' && k !== '0,-1')) fail();
+    if (b.type === 'miner' || b.type === 'pump') {
+      if (!ores[k] || (b.type === 'pump') !== isFluid(ores[k]) || RAW_STAGE[ores[k]] > s.stage) fail();
+    }
+    if (b.type === 'hub' && k !== '0,-1') fail();
     if (b.recipe != null) {
       if (typeof b.recipe !== 'string' || !availableRecipes(s, b).includes(b.recipe)) fail();
       if (
@@ -159,7 +207,16 @@ export function readSave(raw) {
       )
         fail();
     } else if (
-      ['assembler', 'processor', 'cutter', 'launchpad', 'painter', 'loader', 'sorter'].includes(b.type)
+      [
+        'assembler',
+        'processor',
+        'cutter',
+        'launchpad',
+        'painter',
+        'loader',
+        'sorter',
+        ...Object.keys(INDUSTRY_DEFAULTS),
+      ].includes(b.type)
     )
       fail();
     const changing = b.type === 'painter' || b.type === 'turner';
@@ -175,7 +232,9 @@ export function readSave(raw) {
       )
         fail();
     }
-    if (['bridge', 'belt', 'splitter', 'tunnel', 'sorter'].includes(b.type) !== Array.isArray(b.lanes))
+    if (
+      ['bridge', 'belt', 'splitter', 'tunnel', 'sorter', 'pipe'].includes(b.type) !== Array.isArray(b.lanes)
+    )
       fail();
     if (
       b.lanes &&
@@ -186,6 +245,8 @@ export function readSave(raw) {
             !direction(q.from) ||
             !direction(q.dir) ||
             typeof q.item !== 'string' ||
+            (b.type === 'pipe') !== isFluid(q.item) ||
+            (q.fresh !== undefined && typeof q.fresh !== 'boolean') ||
             !Object.hasOwn(ITEMS, q.item) ||
             !Number.isFinite(q.t) ||
             q.t < 0 ||

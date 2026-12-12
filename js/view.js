@@ -3,8 +3,8 @@ import { Flight } from './flight.js';
 import { landscape } from './terrain.js';
 import { model, incoming, path, parcel } from './transport.js';
 import { smoke } from './machines.js';
-import { BUILDINGS, DIR, active, cargo } from './sim.js';
-import { cells, cliffs, ores, random } from './world.js';
+import { BUILDINGS, DIR, active, cargo, ITEMS } from './sim.js';
+import { cells, cliffs, ores, random, regionTiles, regions, MAP_LIMIT } from './world.js';
 
 const PI = Math.PI,
   clamp = (n, a, b) => Math.max(a, Math.min(n, b)),
@@ -15,6 +15,7 @@ const front = new T.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
 const up = new T.Vector3(0, 1, 0);
 const vec = front.clone().multiplyScalar(Math.cos(elevation)).addScaledVector(up, Math.sin(elevation));
 const sunPos = new T.Vector3(-6, 10, 3.8);
+const span = 2 * MAP_LIMIT;
 function lights(scene) {
   scene.add(new T.HemisphereLight(0xe4f3ff, 0xaabbd3, 1.76));
   const sun = new T.DirectionalLight(0xffefd7, 2.52);
@@ -172,6 +173,8 @@ export class FactoryView {
     this.pivot = new T.Vector3();
     this.zoom = 1;
     this.placed = {};
+    this.built = [];
+    this.visibleTiles = [];
     this.parcels = [];
     this.ghost = new T.Group();
     this.scene.add(this.ghost);
@@ -262,8 +265,8 @@ export class FactoryView {
     this.move(0, 0);
   }
   move(dx, dz) {
-    this.target.x = clamp(this.target.x + dx, -21, 21);
-    this.target.z = clamp(this.target.z + dz, -21, 21);
+    this.target.x = clamp(this.target.x + dx, -MAP_LIMIT, MAP_LIMIT);
+    this.target.z = clamp(this.target.z + dz, -MAP_LIMIT, MAP_LIMIT);
     const { width: w, height: h, camera } = this;
     this.scale = this.zoom * Math.min(Math.max(53, w / 14.45), Math.max(52, h / 8.38));
     this.pivot.copy(this.target).addScaledVector(front, w < 660 ? -0.28 : h < 820 ? -0.24 : 0.07);
@@ -275,11 +278,31 @@ export class FactoryView {
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    const extent = Math.max(9, Math.ceil((Math.hypot(w, h) / this.scale) * 0.73) + 2);
-    if (this.sun.target.position.distanceTo(this.target) > 2 || this.extent !== extent) {
+    this.radius = Math.max(9, Math.ceil((Math.hypot(w, h / Math.sin(elevation)) / this.scale) * 0.5) + 3);
+    this.refreshRange();
+  }
+  // Keep the simulation and its scene graph independent. Routes on another
+  // island still run, but their models, shadows and moving cargo cost no frames.
+  refreshRange(force = false) {
+    const center = this.flight.movie?.root?.position ?? this.target;
+    const x = Math.round(center.x),
+      z = Math.round(center.z);
+    const extent = this.flight.tour ? 45 : this.flight.movie ? 36 : this.radius;
+    if (!force && this.rangeX === x && this.rangeZ === z && this.extent === extent) return;
+    this.rangeX = x;
+    this.rangeZ = z;
+    if (this.ground.reveal(x, z, extent + 1)) this.renderer.shadowMap.needsUpdate = true;
+    this.visibleTiles.length = 0;
+    for (const p of this.built) {
+      if ((p.b.x - x) ** 2 + (p.b.z - z) ** 2 <= (extent + 3) ** 2) {
+        if (!p.layer.parent) this.scene.add(p.layer);
+        this.visibleTiles.push(p);
+      } else if (p.layer.parent) p.layer.removeFromParent();
+    }
+    if (this.sun.target.position.distanceTo(center) > 2 || this.extent !== extent) {
       this.extent = extent;
-      this.sun.target.position.copy(this.target);
-      this.sun.position.copy(this.target).addScaledVector(sunPos, 3);
+      this.sun.target.position.copy(center);
+      this.sun.position.copy(center).addScaledVector(sunPos, Math.max(3, extent * 0.109));
       const c = this.sun.shadow.camera;
       Object.assign(c, { left: -extent, right: extent, bottom: -extent, top: extent, far: 125 });
       c.updateProjectionMatrix();
@@ -309,7 +332,7 @@ export class FactoryView {
     const ray = new T.Raycaster();
     ray.setFromCamera(new T.Vector2((x * 2) / this.width - 1, 1 - (y * 2) / this.height), this.camera);
     const ground = this.hit(x, y);
-    const nearby = Object.values(this.placed).filter(
+    const nearby = this.visibleTiles.filter(
       (p) => Math.abs(p.b.x - ground.x) <= 2 && Math.abs(p.b.z - ground.z) <= 3
     );
     const hit = ray.intersectObjects(
@@ -334,15 +357,21 @@ export class FactoryView {
   sync(s) {
     for (const [k, p] of Object.entries(this.placed)) {
       const b = s.buildings[k];
-      if (b && b === p.b && p.dir === b.dir && (b.type !== 'belt' || incoming(s, b) === p.from)) continue;
-      this.scene.remove(p.group, p.ao, p.arrow, ...p.clouds);
+      if (
+        b &&
+        b === p.b &&
+        p.dir === b.dir &&
+        (!['pipe', 'belt'].includes(b.type) || incoming(s, b) === p.from)
+      )
+        continue;
+      p.layer.removeFromParent();
       delete this.placed[k];
     }
-    for (const [k, m] of Object.entries(this.ground.deposits)) m.visible = !s.buildings[k];
+    this.ground.occupy(s.buildings);
     for (const [k, b] of Object.entries(s.buildings)) {
       if (this.placed[k]) continue;
       const { x, z, type, dir } = b,
-        from = type === 'belt' ? incoming(s, b) : dir;
+        from = ['belt', 'pipe'].includes(type) ? incoming(s, b) : dir;
       const group = model(type, dir, from);
       group.userData.tile = { x, z };
       group.position.set(x, 0, z);
@@ -368,8 +397,9 @@ export class FactoryView {
         clouds.push(m);
         m.position.set(x, 1.15, z);
       }
-      this.scene.add(ao, group, arrow);
-      this.placed[k] = { group, b, from, dir, ao, arrow, clouds, origin };
+      const layer = new T.Group();
+      layer.add(ao, group, arrow, ...clouds);
+      this.placed[k] = { layer, group, b, from, dir, ao, arrow, clouds, origin };
     }
     const hub = this.placed['0,-1'];
     if (hub) {
@@ -383,6 +413,8 @@ export class FactoryView {
       hub.ao.scale.setScalar(3.15 * scale);
       hub.group.updateMatrixWorld(true);
     }
+    this.built = Object.values(this.placed);
+    this.refreshRange(true);
     this.renderer.shadowMap.needsUpdate = true;
   }
   selection(a, b) {
@@ -400,7 +432,7 @@ export class FactoryView {
       this.cursor.position.set(focus.x, 0, focus.z);
       this.cursor.userData.setColor(error ? '#ff665c' : building ? '#5cffe3' : '#ffda67');
     }
-    for (const p of Object.values(this.placed)) {
+    for (const p of this.built) {
       p.arrow.visible = !fixed.includes(p.b.type) && (building || (focus?.x === p.b.x && focus?.z === p.b.z));
     }
     if (id === this.prev) return;
@@ -433,15 +465,16 @@ export class FactoryView {
   }
   draw(s, dt) {
     const t = s.t;
+    this.refreshRange();
     let i = 0;
-    for (const p of Object.values(this.placed)) {
+    for (const p of this.visibleTiles) {
       const { group, b, origin, clouds } = p,
         run = active(s, b);
       group.userData.tick?.(t, run);
       if (origin) {
         for (let j = 0; j < 6; j++) {
           let m = clouds[j],
-            f = (t * 0.64 + j / 6 + b.x * 0.71 + 13) % 1;
+            f = (t * 0.64 + j / 6 + b.x * 0.71 + MAP_LIMIT) % 1;
           m.visible = run && !this.eco;
           m.position.copy(origin);
           m.position.x += f * f * 0.59 + Math.sin(4 * f + t * 1.6) * f * 0.12;
@@ -464,11 +497,13 @@ export class FactoryView {
         m.rotation.y = q.item.startsWith('part') ? 0 : -Math.atan2(dz, dx);
         m.position.set(
           b.x + x,
-          b.type === 'bridge' && q.dir % 2
-            ? 0.17 + 0.36 * Math.sin(q.t * PI)
-            : ['sorter', 'splitter'].includes(b.type)
-              ? 0.28
-              : 0.168,
+          b.type === 'pipe'
+            ? 0.36
+            : b.type === 'bridge' && q.dir % 2
+              ? 0.17 + 0.36 * Math.sin(q.t * PI)
+              : ['sorter', 'splitter'].includes(b.type)
+                ? 0.28
+                : 0.168,
           b.z + z
         );
         i++;
@@ -478,9 +513,9 @@ export class FactoryView {
     for (const { m, x, z, y, f } of this.air) {
       m.visible = !this.eco;
       m.position.set(
-        x + Math.sin(t * 0.2 + f) * 0.51,
+        this.target.x + x + Math.sin(t * 0.2 + f) * 0.51,
         y + Math.sin(t * 0.7 + z) * 0.34,
-        z + Math.sin(t * 0.15 + f) * 0.47
+        this.target.z + z + Math.sin(t * 0.15 + f) * 0.47
       );
     }
     this.effects = this.effects.filter((p) => {
@@ -500,12 +535,13 @@ export class FactoryView {
     const ctx = c.getContext('2d'),
       w = c.width,
       h = c.height,
-      scale = w / 42;
+      scale = w / span,
+      vertical = h / span;
     const map = (x, z) => [
       w / 2 + (x * right.x + z * right.z) * scale,
-      h / 2 + (x * front.x + z * front.z) * scale * 0.72,
+      h / 2 + (x * front.x + z * front.z) * vertical,
     ];
-    if (!this.basemap) {
+    if (!this.basemap || this.basemap.width !== w || this.basemap.height !== h) {
       this.basemap = document.createElement('canvas');
       this.basemap.width = w;
       this.basemap.height = h;
@@ -515,12 +551,12 @@ export class FactoryView {
       for (const k of cells) {
         const [x, z] = k.split(',').map(Number),
           [u, v] = map(x, z);
-        bg.fillStyle = cliffs.has(k) ? '#1b2b35' : '#314955';
-        bg.fillRect(u - scale * 0.61, v - scale * 0.47, scale * 1.36, scale * 0.97);
+        bg.fillStyle = cliffs.has(k) ? '#1b2b35' : regions[regionTiles[k] || 0].map;
+        bg.fillRect(u - scale * 0.68, v - vertical * 0.68, scale * 1.36, vertical * 1.36);
       }
       for (const [k, res] of Object.entries(ores)) {
         let [u, v] = map(...k.split(',').map(Number));
-        bg.fillStyle = { iron: '#52c8ff', copper: '#ff9842', quartz: '#c284fc' }[res];
+        bg.fillStyle = ITEMS[res]?.color || '#eee';
         bg.beginPath();
         bg.arc(u, v, scale * 0.59, 0, PI * 2);
         bg.fill();
@@ -530,22 +566,22 @@ export class FactoryView {
     for (const { x, z, type } of Object.values(s.buildings)) {
       const [u, v] = map(x, z);
       ctx.fillStyle = type === 'hub' ? 'white' : '#ffc341';
-      ctx.fillRect(u - 3, v - 3, 7, 7);
+      ctx.fillRect(u - 1.65, v - 1.65, 3.3, 3.3);
     }
     const [u, v] = map(this.pivot.x, this.pivot.z),
       a = (this.width / this.scale) * scale,
-      b = ((this.height / this.scale) * scale * 0.72) / Math.sin(elevation);
+      b = ((this.height / this.scale) * vertical) / Math.sin(elevation);
     ctx.strokeStyle = '#e2f5fc';
     ctx.lineWidth = 2.2;
     ctx.strokeRect(u - a / 2, v - b / 2, a, b);
     ctx.fillStyle = '#e2f5fc18';
     ctx.fillRect(u - a / 2, v - b / 2, a, b);
   }
-  navigate(x, y, aspect) {
+  navigate(x, y) {
     const pos = right
       .clone()
-      .multiplyScalar((x - 0.5) * 42)
-      .addScaledVector(front, ((y - 0.5) * 42) / 0.72 / aspect);
+      .multiplyScalar((x - 0.5) * span)
+      .addScaledVector(front, (y - 0.5) * span);
     this.target.copy(pos);
     this.move(0, 0);
   }

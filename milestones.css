@@ -1,0 +1,1113 @@
+.goal-links {
+  display: flex;
+  align-items: stretch;
+}
+.goal-links .open-journal {
+  padding-right: 10px;
+}
+.goal-links .hud-story {
+  flex: 0 0 42px;
+  border-radius: 0;
+  color: #d4e5ef;
+  background: #1a2936;
+  border-left: 1px solid var(--edge);
+  border-top: 1px solid var(--edge);
+}
+#modal.goals {
+  --metal-light: #405364;
+  --steel: #273745;
+  --amber: #ffbd42;
+  width: min(1220px, 96vw);
+  height: min(815px, 95dvh);
+  max-height: 95dvh;
+  color: #f2f6fa;
+  background: #17222c;
+  border: 1px solid #536474;
+  border-radius: 13px;
+  box-shadow:
+    0 16px 75px #030811b0,
+    0 1px 3px #fff3 inset;
+}
+.goals button {
+  border-radius: 4px;
+}
+.ms-head,
+.ms-tiers,
+.ms-projects,
+.ms-bottom,
+.ms-how,
+.ms-bar,
+.ms-grant {
+  display: flex;
+  align-items: center;
+}
+.ms-head {
+  height: 52px;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 0 10px 0 0;
+  background: #202e3a;
+  border-bottom: 1px solid #0e171c;
+}
+.ms-head button {
+  height: 100%;
+  border-radius: 0;
+  font-size: 14px;
+  font-weight: 650;
+  padding: 0 18px;
+  gap: 10px;
+  color: #b9ccdc;
+}
+.ms-head button.sel {
+  background: #415362;
+  box-shadow: inset 0 -3px var(--amber);
+  color: #fff;
+}
+.ms-head .close {
+  height: 32px;
+  width: 32px;
+  border-radius: 6px;
+  padding: 0;
+  margin-left: 10px;
+}
+.ms-chapter {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 650;
+  color: #a6bbc9;
+  letter-spacing: 0.25px;
+}
+.ms-tiers,
+.ms-projects {
+  flex: none;
+  position: relative;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #556b7e #101b25;
+}
+.ms-tiers {
+  background: #263542;
+  padding: 0 2.5%;
+  box-shadow: 0 1px #ffffff20;
+  z-index: 1;
+}
+.ms-tiers button {
+  position: relative;
+  flex: 1;
+  min-width: 52px;
+  height: 76px;
+  flex-direction: column;
+  gap: 1px;
+  border-radius: 0;
+  border-left: 1px solid #14202c;
+  border-right: 1px solid #5c6e7c55;
+  background: linear-gradient(#415565, #354756);
+  color: #dcf4ff;
+}
+.ms-tiers button:nth-child(3n) {
+  border-right: 4px solid #172531;
+}
+.ms-tiers button:last-child {
+  border-right: 1px solid #121c28;
+}
+.ms-tiers span {
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.2px;
+}
+.ms-tiers strong {
+  font-size: 23px;
+  line-height: 1.26;
+  font-weight: 760;
+  letter-spacing: -0.7px;
+}
+.ms-tiers .glyph,
+.ms-tiers i {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+}
+.ms-tiers button.locked {
+  background: #2c3b48;
+  color: #8496a7;
+}
+.ms-tiers .cleared,
+.ms-tiers .current {
+  color: #74f2d1;
+  box-shadow: inset 0 -2px #4ccaa5;
+}
+.ms-tiers i {
+  background: var(--aqua);
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 7px #62ffdd7d;
+}
+.ms-tiers .sel i {
+  background: #352210;
+}
+.ms-tiers button:not(.sel):hover,
+.ms-projects button:not(.sel):hover {
+  background: #4b6175;
+  color: #fff;
+}
+.ms-projects {
+  align-items: stretch;
+  justify-content: center;
+  gap: 5px;
+  background: linear-gradient(180deg, #23313f, #1d2933);
+  padding: 11px 3%;
+  border-bottom: 1px solid #0d161c;
+}
+.ms-projects button {
+  position: relative;
+  flex-direction: column;
+  flex: 1;
+  max-width: 217px;
+  min-width: 146px;
+  height: 140px;
+  padding: 11px 8px 7px;
+  gap: 6px;
+  background: linear-gradient(135deg, #405260, #30404f);
+  color: #f3f9ff;
+  border: 1px solid #526576;
+  white-space: normal;
+  line-height: 1.14;
+  justify-content: space-between;
+}
+.ms-projects small {
+  font-size: 10px;
+  letter-spacing: 1.35px;
+  text-transform: uppercase;
+  font-weight: 750;
+  color: #c3d6e5;
+}
+.ms-projects em {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  display: flex;
+}
+.ms-projects .led {
+  margin: 4px 0 0;
+  background: #93ffdf;
+}
+.ms-projects .emblem,
+.ms-projects button > .glyph {
+  width: 53px;
+  height: 53px;
+  stroke-width: 1.8;
+}
+.ms-projects b {
+  font-size: 14px;
+  min-height: 32px;
+  display: grid;
+  align-items: center;
+  font-weight: 650;
+}
+.ms-projects button.locked {
+  color: #9baebd;
+  background: #2c3c4a;
+}
+.ms-projects button.cleared em {
+  color: var(--aqua);
+}
+.ms-tiers button.sel,
+.ms-projects button.sel,
+.goals .ms-primary {
+  color: #271d12;
+  background: linear-gradient(122deg, #ffad30, #ffce59);
+  box-shadow:
+    inset 0 1px #ffe5a0,
+    inset 0 -3px #c78424,
+    0 0 20px #ffb13f13;
+  border-color: #ffc54e;
+}
+.ms-projects .sel .led {
+  background: #34210d;
+  box-shadow: none;
+}
+.ms-projects button.sel small,
+.ms-projects button.sel em {
+  color: #53350d;
+}
+.ms-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-color: #556b7e #101b25;
+  scrollbar-width: thin;
+}
+.ms-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(270px, 1fr);
+  flex: 1;
+  gap: 12px;
+  padding: 12px 15px 0;
+}
+.ms-left {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.ms-benefit,
+.ms-cost,
+.ms-preview {
+  background: #0d1721;
+  border: 1px solid #435260;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.ms-benefit {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.ms-bar {
+  height: 33px;
+  flex: none;
+  padding: 0 13px;
+  background: #293946;
+  justify-content: space-between;
+  color: #c2d0db;
+  font-size: 12px;
+}
+.ms-bar h3 {
+  color: #eff5fa;
+  font-size: 14px;
+  font-weight: 660;
+}
+.ms-bar button {
+  font-weight: 620;
+  color: #ffcf73;
+  gap: 3px;
+}
+.ms-effect {
+  font-size: 14px;
+  line-height: 1.48;
+  padding: 10px 14px 0;
+  color: #dae6ef;
+}
+.ms-loot {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(99px, 100%), 1fr));
+  align-content: center;
+  justify-content: center;
+  padding: 6px 9px;
+  gap: 3px;
+  flex: 1;
+}
+.ms-loot button {
+  position: relative;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 4px 4px;
+  gap: 2px;
+  white-space: normal;
+  line-height: 1.14;
+  color: #d8e6f4;
+  border: 1px solid transparent;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 570;
+  min-width: 0;
+}
+.ms-loot button.sel {
+  border-color: #f7b347aa;
+  background: #ec9b2412;
+  color: #ffcf72;
+}
+.ms-loot button:hover {
+  border-color: #ffd17d;
+}
+.ms-loot img,
+.ms-loot .item-icon,
+.ms-loot button > .glyph {
+  height: 58px;
+  width: 72px;
+  max-width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 5px #0006);
+}
+.ms-loot .item-icon,
+.ms-loot button > .glyph {
+  padding: 5px;
+}
+.ms-loot em {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 5px;
+  top: 6px;
+  color: #ffd082;
+  background: #403426;
+  border: 1px solid #977039;
+  border-radius: 50%;
+  width: 19px;
+  height: 19px;
+}
+.ms-grant {
+  padding: 5px 13px;
+  border-top: 1px solid #263441;
+  gap: 13px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #b8c8d6;
+}
+.ms-grant b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 660;
+  color: #e5edf5;
+}
+.ms-grant .item-icon {
+  width: 22px;
+  height: 22px;
+}
+.ms-materials {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 13px;
+}
+.ms-materials > div {
+  flex: 1;
+  max-width: 216px;
+  min-width: 0;
+}
+.ms-product {
+  padding: 5px 8px;
+  gap: 9px;
+  background: #233340;
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.24;
+  font-size: 12px;
+  color: #d9e7f2;
+}
+.ms-product .item-icon {
+  height: 43px;
+  width: 43px;
+}
+.ms-product strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: -0.2px;
+  color: #b5c8d7;
+  padding-top: 2px;
+}
+.ms-product strong b {
+  color: #ffc450;
+  font-weight: 740;
+}
+.enough .ms-product strong b {
+  color: var(--aqua);
+}
+.ms-materials progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin: 0 0 4px;
+  appearance: none;
+  border: 0;
+  background: #2d404d;
+}
+.ms-materials progress::-webkit-progress-bar {
+  background: #2d404d;
+}
+.ms-materials progress::-webkit-progress-value {
+  background: var(--gold);
+}
+.ms-materials .enough progress::-webkit-progress-value {
+  background: var(--aqua);
+}
+.ms-materials progress::-moz-progress-bar {
+  background: var(--gold);
+}
+.ms-rate,
+.ms-reserve {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 3px;
+  color: var(--gold-txt);
+  font-size: 12px;
+}
+.ms-materials .ms-reserve {
+  background: #344a5c9e;
+  color: #e4f0fc;
+  font-weight: 610;
+  min-height: 25px;
+}
+.ms-materials .ms-reserve:disabled {
+  opacity: 0.68;
+}
+.ms-preview {
+  display: flex;
+  flex-direction: column;
+}
+.ms-model {
+  display: grid;
+  place-items: center;
+  min-height: 155px;
+  flex: 1;
+  position: relative;
+  background:
+    radial-gradient(ellipse at 50% 46%, #ee92262e, transparent 71%),
+    linear-gradient(90deg, #ffb74213 1px, transparent 1px) center/24px 24px,
+    linear-gradient(#ffb74213 1px, transparent 1px) center/24px 24px,
+    #121b21;
+  box-shadow: inset 0 0 40px #0007;
+}
+.ms-model > span,
+.ms-model canvas + .glyph {
+  position: absolute;
+  top: 12px;
+  left: 13px;
+  color: #f1c991;
+  font-size: 10px;
+  font-weight: 690;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.ms-model canvas + .glyph {
+  left: auto;
+  right: 13px;
+  pointer-events: none;
+}
+.ms-model > .item-icon,
+.ms-model > .glyph:not(canvas + .glyph) {
+  width: 126px;
+  height: 126px;
+  color: #ffc65e;
+  filter: drop-shadow(0 12px 10px #0007);
+}
+#turntable {
+  display: block;
+  position: absolute;
+  top: 8%;
+  width: 96%;
+  height: 88%;
+  touch-action: none;
+  pointer-events: auto;
+  cursor: grab;
+}
+#turntable:active {
+  cursor: grabbing;
+}
+.ms-caption {
+  border-top: 1px solid #435260;
+  background: #1c2934;
+  padding: 12px 14px 14px;
+}
+.ms-caption h3 {
+  font-size: 18px;
+  font-weight: 700;
+}
+.ms-caption p {
+  font-size: 13px;
+  color: #bfcedd;
+  line-height: 1.5;
+  margin: 5px 0 0;
+}
+.ms-caption button {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-txt);
+  margin: 7px 0 0;
+}
+.ms-how {
+  font-size: 13px;
+  line-height: 1.47;
+  gap: 10px;
+  color: #ccdae5;
+  padding: 11px 16px;
+}
+.ms-how > span {
+  display: flex;
+  color: var(--aqua);
+}
+.ms-how button,
+.ms-alt {
+  margin-left: auto;
+  padding: 8px 12px;
+  background: #35495b;
+  min-height: 34px;
+  color: #e1edf6;
+  font-weight: 630;
+}
+.ms-bottom {
+  padding: 10px 16px;
+  background: #273642;
+  border-top: 1px solid #485969;
+  gap: 9px;
+  flex-shrink: 0;
+}
+.ms-bottom > span {
+  font-size: 12px;
+  color: #bfd0de;
+  margin-right: auto;
+}
+.ms-bottom button {
+  margin-left: 0;
+  font-size: 13px;
+}
+.ms-bottom .ms-primary {
+  height: 44px;
+  min-width: 230px;
+  font-size: 16px;
+  letter-spacing: -0.15px;
+  font-weight: 740;
+  padding: 0 20px;
+}
+.goals .ms-primary:hover:not(:disabled),
+.ms-projects button.sel:hover {
+  color: #251400;
+  filter: brightness(1.08);
+}
+@media (max-height: 820px), (max-width: 1100px) {
+  .ms-head {
+    height: 45px;
+  }
+  .ms-projects {
+    padding: 7px 2%;
+  }
+  .ms-projects button {
+    height: 112px;
+    gap: 3px;
+    padding: 9px 6px 5px;
+  }
+  .ms-projects button > .glyph,
+  .ms-projects .emblem {
+    width: 44px;
+    height: 44px;
+  }
+  .ms-projects b {
+    font-size: 13px;
+    min-height: 28px;
+  }
+  .ms-tiers button {
+    height: 61px;
+  }
+  .ms-tiers .glyph {
+    right: 4px;
+    top: 5px;
+    width: 11px;
+  }
+  .ms-tiers strong {
+    font-size: 20px;
+  }
+  .ms-tiers span {
+    font-size: 10px;
+  }
+  .ms-body {
+    padding: 8px 10px 0;
+    gap: 8px;
+  }
+  .ms-left {
+    gap: 7px;
+  }
+  .ms-loot {
+    grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+    padding: 5px;
+    gap: 2px;
+  }
+  .ms-loot img,
+  .ms-loot .item-icon,
+  .ms-loot button > .glyph {
+    height: 47px;
+    width: 59px;
+  }
+  .ms-loot button {
+    font-size: 11px;
+  }
+  .ms-grant {
+    padding: 3px 9px;
+  }
+  .ms-grant .item-icon {
+    width: 19px;
+    height: 19px;
+  }
+  .ms-bar {
+    height: 28px;
+  }
+  .ms-materials {
+    padding: 6px 8px;
+    gap: 7px;
+  }
+  .ms-product {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .ms-product .item-icon {
+    width: 34px;
+    height: 34px;
+  }
+  .ms-bottom {
+    padding: 8px 12px;
+  }
+  .ms-bottom .ms-primary {
+    min-width: 195px;
+    height: 40px;
+    font-size: 15px;
+  }
+  .ms-caption {
+    padding: 9px 11px;
+  }
+  .ms-caption h3 {
+    font-size: 16px;
+  }
+  .ms-caption p,
+  .ms-how {
+    font-size: 12px;
+  }
+  .ms-how {
+    padding: 8px 12px;
+  }
+}
+@media (max-width: 940px) {
+  .ms-chapter {
+    display: none;
+  }
+  .ms-head .close {
+    margin-left: auto;
+  }
+  .ms-projects,
+  .ms-tiers {
+    justify-content: flex-start;
+    scrollbar-width: none;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .ms-projects button {
+    min-width: 135px;
+  }
+  .ms-projects small {
+    font-size: 9px;
+  }
+  .ms-tiers button {
+    min-width: 48px;
+  }
+  .ms-bar {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .ms-bottom > span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 735px) {
+  #modal.goals {
+    height: 96dvh;
+    max-height: 96dvh;
+  }
+  .ms-head {
+    height: 42px;
+  }
+  .ms-head button {
+    padding: 0 10px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .ms-head .ms-book span {
+    display: none;
+  }
+  .ms-head .close {
+    margin-left: auto;
+  }
+  .ms-projects button {
+    min-width: 114px;
+    height: 101px;
+    gap: 1px;
+  }
+  .ms-projects button > .glyph,
+  .ms-projects .emblem {
+    width: 37px;
+    height: 37px;
+  }
+  .ms-projects small {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+  .ms-projects em {
+    right: 4px;
+    top: 4px;
+  }
+  .ms-projects em .glyph {
+    height: 11px;
+    width: 11px;
+  }
+  .ms-projects b {
+    font-size: 12px;
+  }
+  .ms-tiers button {
+    height: 53px;
+    min-width: 46px;
+  }
+  .ms-tiers .glyph {
+    top: 3px;
+    right: 2px;
+  }
+  .ms-tiers strong {
+    font-size: 18px;
+  }
+  .ms-scroll {
+    display: block;
+  }
+  .ms-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .ms-loot {
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  }
+  .ms-loot button {
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+  .ms-loot img,
+  .ms-loot .item-icon,
+  .ms-loot button > .glyph {
+    height: 38px;
+    width: 46px;
+  }
+  .ms-loot em {
+    width: 15px;
+    height: 15px;
+    right: 1px;
+    top: 2px;
+  }
+  .ms-loot em .glyph {
+    width: 10px;
+  }
+  .ms-grant {
+    font-size: 11px;
+    gap: 7px;
+  }
+  .ms-bar h3 {
+    font-size: 12px;
+  }
+  .ms-bar {
+    gap: 8px;
+    height: auto;
+    min-height: 30px;
+  }
+  .ms-bar button {
+    white-space: normal;
+    text-align: right;
+    font-size: 10px;
+  }
+  .ms-materials {
+    gap: 4px;
+    padding: 7px;
+  }
+  .ms-product {
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    text-align: center;
+    font-size: 10px;
+    height: 86px;
+    padding: 3px 2px;
+    overflow-wrap: anywhere;
+  }
+  .ms-product strong,
+  .ms-rate,
+  .ms-reserve {
+    font-size: 10px;
+    white-space: normal;
+  }
+  .ms-preview {
+    display: grid;
+    grid-template-columns: 37% 1fr;
+  }
+  .ms-model {
+    min-height: 124px;
+  }
+  .ms-model > .item-icon,
+  .ms-model > .glyph:not(canvas + .glyph) {
+    width: 72px;
+    height: 72px;
+  }
+  .ms-model > span {
+    font-size: 8px;
+    top: 5px;
+    left: 6px;
+  }
+  .ms-model canvas + .glyph {
+    width: 13px;
+    top: 3px;
+    right: 6px;
+  }
+  .ms-caption {
+    border-top: 0;
+    border-left: 1px solid var(--edge);
+  }
+  .ms-caption h3 {
+    font-size: 14px;
+  }
+  .ms-caption p,
+  .ms-caption button {
+    font-size: 11px;
+  }
+  .ms-how {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .ms-how > span {
+    display: none;
+  }
+  .ms-how button {
+    width: 100%;
+    justify-content: center;
+  }
+  .ms-bottom {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 7px;
+  }
+  .ms-bottom > span {
+    flex: 1 0 100%;
+    font-size: 10px;
+  }
+  .ms-bottom button {
+    font-size: 11px;
+    padding: 6px;
+    flex: auto;
+    min-height: 32px;
+  }
+  .ms-bottom .ms-primary {
+    min-width: 0;
+    flex: 2;
+    font-size: 13px;
+    height: 35px;
+    padding: 0 7px;
+  }
+}
+@media (max-width: 395px) {
+  .ms-head button {
+    font-size: 11px;
+    padding: 0 6px;
+  }
+  .ms-head .glyph {
+    width: 15px;
+  }
+}
+@media (max-height: 540px) {
+  .ms-head {
+    height: 34px;
+  }
+  .ms-tiers button {
+    height: 38px;
+  }
+  .ms-tiers span,
+  .ms-projects small,
+  .ms-projects em {
+    display: none;
+  }
+  .ms-projects {
+    padding: 3px;
+  }
+  .ms-projects button {
+    height: 52px;
+    flex-direction: row;
+    gap: 5px;
+    justify-content: center;
+  }
+  .ms-projects button > .glyph,
+  .ms-projects .emblem {
+    width: 25px;
+    height: 25px;
+  }
+  .ms-projects b {
+    font-size: 11px;
+  }
+  .ms-bottom {
+    padding: 4px 9px;
+  }
+}
+.ms-active {
+  position: relative;
+  flex: 0 0 142px;
+  overflow: hidden;
+  background: #0b1521;
+}
+.ms-active .panorama {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ms-active > div {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  padding: 14px 28px;
+  width: 62%;
+  text-shadow: 0 2px 6px #000b;
+}
+.ms-active h2 {
+  font-size: clamp(23px, 2.1vw, 32px);
+  line-height: 1.13;
+}
+.ms-active small {
+  display: flex;
+  align-items: center;
+  color: var(--gold-txt);
+  font-weight: 770;
+  font-size: 12px;
+  gap: 6px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 9px;
+}
+.ms-active + .ms-body .ms-cost {
+  border-color: #9c7943aa;
+}
+.ms-active + .ms-body .ms-bar {
+  font-size: 13px;
+}
+.ms-active + .ms-body .ms-cost .ms-bar h3 {
+  color: var(--gold-txt);
+}
+.ms-missing {
+  display: block;
+  color: var(--gold-txt);
+  text-align: center;
+  font-size: 12px;
+  padding: 2px 0 5px;
+}
+.enough .ms-missing {
+  color: var(--aqua);
+}
+.ms-loot {
+  grid-template-columns: repeat(auto-fit, minmax(min(88px, 100%), 1fr));
+}
+.ms-loot img,
+.ms-loot .item-icon,
+.ms-loot button > .glyph {
+  height: 52px;
+}
+.ms-loot button span {
+  overflow-wrap: anywhere;
+}
+.ms-loot button {
+  padding: 3px 1px;
+}
+.ms-loot button:only-child {
+  width: min(222px, 100%);
+  justify-self: center;
+}
+.ms-loot button:only-child img,
+.ms-loot button:only-child > .glyph {
+  height: 82px;
+  width: 90px;
+}
+.ms-how {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+.ms-primary:disabled {
+  opacity: 0.52;
+}
+@media (min-width: 736px) {
+  .ms-loot:has(> :nth-child(8)) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .ms-loot:has(> :nth-child(8)):not(:has(> :nth-child(9))) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ms-active + .ms-body .ms-loot img,
+  .ms-active + .ms-body .ms-loot .item-icon {
+    height: 48px;
+  }
+}
+@media (max-height: 845px), (max-width: 1080px) {
+  .ms-loot img,
+  .ms-loot .item-icon,
+  .ms-loot button > .glyph,
+  .ms-active + .ms-body .ms-loot img,
+  .ms-active + .ms-body .ms-loot .item-icon {
+    height: 42px;
+  }
+  .ms-active {
+    flex-basis: 108px;
+  }
+  .ms-loot button {
+    font-size: 11px;
+  }
+}
+@media (max-height: 740px) and (min-width: 736px) {
+  .ms-active {
+    flex-basis: 74px;
+  }
+  .ms-active h2 {
+    font-size: 19px;
+  }
+  .ms-active small {
+    font-size: 10px;
+    margin-bottom: 5px;
+  }
+  .ms-tiers button {
+    height: 51px;
+  }
+  .ms-projects button {
+    height: 92px;
+    padding: 6px 6px 4px;
+    gap: 1px;
+  }
+  .ms-projects .emblem,
+  .ms-projects button > .glyph {
+    width: 36px;
+    height: 36px;
+  }
+  .ms-loot img,
+  .ms-loot .item-icon,
+  .ms-loot button > .glyph,
+  .ms-active + .ms-body .ms-loot img,
+  .ms-active + .ms-body .ms-loot .item-icon {
+    height: 34px;
+  }
+  .ms-loot {
+    padding: 2px 5px;
+  }
+  .ms-how {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+}
+@media (max-width: 735px) {
+  .ms-active {
+    height: 104px;
+  }
+  .ms-active > div {
+    width: 80%;
+    padding: 10px 12px;
+  }
+  .ms-active h2 {
+    font-size: 20px;
+  }
+  .ms-active small {
+    font-size: 10px;
+  }
+  .ms-loot {
+    grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+  }
+  .ms-missing {
+    font-size: 10px;
+  }
+  .ms-active + .ms-body .ms-bar {
+    font-size: 10px;
+  }
+}

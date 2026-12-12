@@ -1,5 +1,16 @@
 // OREBOUND factory simulation. State is plain JSON, with no browser dependencies.
-import { TECH, learn, scienceGrant } from './research.js';
+import { TECH, learn, scienceGrant, boost } from './research.js';
+import {
+  INDUSTRY_DEFAULTS,
+  INDUSTRY_ITEMS,
+  INDUSTRY_STAGES,
+  RAW_STAGE,
+  industryBuildings,
+  industryRecipes,
+  isFluid,
+  isLocal,
+} from './industry.js';
+export { RAW_STAGE, isFluid, isLocal };
 
 export const DIR = [
   [1, 0],
@@ -23,6 +34,7 @@ export const ITEMS = {
   core: { name: 'Ядро', color: '#51ede0' },
   engine: { name: 'Двигатель', color: '#ff874f' },
   rocket: { name: 'Ракета', color: '#fff4d9' },
+  ...INDUSTRY_ITEMS,
 };
 
 // Orientation is a property of the cargo, independent of conveyor turns.
@@ -190,6 +202,7 @@ export const BUILDINGS = {
     'Принимает грузы со всех сторон. Запасы доступны для строительства и отгрузки.',
     5
   ),
+  ...industryBuildings(building),
 };
 
 // Each product ID also names its recipe. Loader recipes are inventory item IDs.
@@ -212,6 +225,7 @@ export const RECIPES = {
   part000: recipe('part000', 'cutter', 1, { plate: 1 }, 1.5),
   part100: recipe('part100', 'cutter', 1, { plate: 1 }, 1.5),
   part200: recipe('part200', 'cutter', 1, { plate: 1 }, 1.5),
+  ...industryRecipes(recipe),
 };
 
 export const STAGES = [
@@ -257,6 +271,7 @@ export const STAGES = [
     need: { rocket: 1 },
     reward: { plate: 120, wire: 60, chip: 12 },
   },
+  ...INDUSTRY_STAGES,
 ];
 
 // Keep the four speed levels in old saves, but derive their nodes and prices
@@ -279,11 +294,12 @@ const DEFAULT_RECIPE = {
   cutter: 'part000',
   painter: 'paint1',
   sorter: 'plate',
+  ...INDUSTRY_DEFAULTS,
 };
 const PAINTS = ['paint1', 'paint2', 'paint3'];
 const MATERIAL = { iron: 'plate', copper: 'wire', quartz: 'glass' };
 const FIXED = new Set(['hub', 'depot', 'solar', 'reactor', 'lab', 'bridge']);
-const TRANSPORT = new Set(['belt', 'bridge', 'splitter', 'sorter', 'tunnel']);
+const TRANSPORT = new Set(['belt', 'bridge', 'splitter', 'sorter', 'tunnel', 'pipe']);
 const inventory = () => Object.fromEntries(Object.keys(ITEMS).map((id) => [id, 0]));
 const key = (x, z) => x + ',' + z;
 const wrap = (d) => ((d % 4) + 4) % 4;
@@ -318,6 +334,7 @@ export function createGame(ores = {}, initial = [], warmup = initial.some((b) =>
     stock: inventory(),
     delivered: inventory(),
     crafted: inventory(),
+    flow: {},
     science: 0,
     tech: {},
     upgrades: Object.fromEntries(Object.keys(UPGRADES).map((id) => [id, 0])),
@@ -330,6 +347,7 @@ export function createGame(ores = {}, initial = [], warmup = initial.some((b) =>
   s.stock = { ...inventory(), plate: 60, wire: 24 };
   s.delivered = inventory();
   s.crafted = inventory();
+  s.flow = {};
   return s;
 }
 
@@ -355,12 +373,19 @@ export function canPlace(s, type, x, z, dir = 0) {
   const k = key(x, z);
   const old = s.buildings[k];
   if (old) {
-    if (old.type === 'belt' && type === 'belt') {
-      return old.dir !== wrap(dir) ? null : 'Здесь уже есть конвейер';
+    if (old.type === type && (type === 'belt' || type === 'pipe')) {
+      if (old.dir !== wrap(dir)) return null;
+      return type === 'pipe' ? 'Здесь уже есть труба' : 'Здесь уже есть конвейер';
     }
     return 'Клетка занята';
   }
-  if (type === 'miner' && !MATERIAL[s.ores[k]]) return 'Поставьте бур на залежь руды или кварца';
+  if (type === 'miner' || type === 'pump') {
+    const ore = s.ores[k];
+    if (type === 'pump' && !isFluid(ore)) return 'Поставьте насос на источник воды или нефти';
+    if (type === 'miner' && isFluid(ore)) return 'Для жидкости нужен насос';
+    if (type === 'miner' && !MATERIAL[ore] && !isLocal(ore)) return 'Поставьте бур на месторождение';
+    if (RAW_STAGE[ore] > s.stage) return 'Добыча откроется на этапе ' + (RAW_STAGE[ore] + 1);
+  }
   return shortage(s.stock, def.cost);
 }
 
@@ -388,15 +413,20 @@ export function place(s, type, x, z, dir = 0) {
   return null;
 }
 
-// All materials are conserved even if a player repurposes a busy factory.
+// Building costs and storable goods are fully refunded. Local raw materials
+// cannot be smuggled into the warehouse by dismantling a plant or changing jobs.
+function recover(s, counts) {
+  for (const id in counts) if (!isLocal(id)) s.stock[id] = (s.stock[id] || 0) + counts[id];
+}
+
 function empty(s, b) {
-  add(s.stock, b.input);
-  add(s.stock, b.output);
+  recover(s, b.input);
+  recover(s, b.output);
   if (b.job) {
     if (b.type === 'turner' || b.type === 'painter') add(s.stock, { [b.job]: 1 });
-    else add(s.stock, RECIPES[b.job].input);
+    else recover(s, RECIPES[b.job].input);
   }
-  if (b.lanes) for (const q of b.lanes) add(s.stock, { [q.item]: 1 });
+  if (b.lanes) for (const q of b.lanes) recover(s, { [q.item]: 1 });
   b.job = null;
   b.input = {};
   b.output = {};
@@ -517,6 +547,7 @@ export function tunnelEntry(s, b) {
 export function availableRecipes(s, b) {
   if (b.type === 'loader' || b.type === 'sorter')
     return Object.keys(ITEMS).filter((id) => {
+      if (isLocal(id)) return b.type === 'sorter' && !isFluid(id) && RAW_STAGE[id] <= s.stage;
       if (PARTS[id]) return s.stock[id] > 0 || b.recipe === id;
       return !RECIPES[id] || RECIPES[id].stage <= s.stage;
     });
@@ -541,7 +572,10 @@ export function setRecipe(s, x, z, id) {
 
 export function craft(s, id) {
   if (!MANUAL.includes(id)) return 'Нужна производственная линия';
-  if (s.stock[id] >= MANUAL_LIMIT[id]) return 'Лимит ручной сборки — ' + MANUAL_LIMIT[id] + ' шт. на складе';
+  if (stageCount(s, id) >= MANUAL_LIMIT[id])
+    return s.pledged?.[id]
+      ? 'Лимит ручной сборки достигнут. Можно вернуть груз из поставки'
+      : 'Лимит ручной сборки — ' + MANUAL_LIMIT[id] + ' шт. на складе';
   s.stock[id]++;
   return null;
 }
@@ -556,24 +590,129 @@ export function research(s, id) {
 
 export function stageReward(s, index = s.stage) {
   const reward = { ...STAGES[index].reward };
-  if (index === STAGES.length - 1) {
+  if (index === 6) {
     if (s.tech?.launch) for (const id in reward) reward[id] *= 2;
     if (s.tech?.station) Object.assign(reward, { engine: 1, core: 1 });
   }
   return reward;
 }
 
+// Exact rolling minute at the simulation's 30 Hz cadence. Deliveries sharing
+// a tick collapse into one entry, bounding history independently of factory size.
+const clockTick = (s) => Math.round(s.t * 30);
+const MINUTE = 60 * 30;
+
+function recordFlow(s, id) {
+  s.flow ??= {};
+  const events = (s.flow[id] ??= []);
+  const now = clockTick(s);
+  if (events.length && events.at(-1)[0] === now) events.at(-1)[1]++;
+  else events.push([now, 1]);
+}
+
+function expireFlow(s) {
+  const cutoff = clockTick(s) - MINUTE;
+  for (const id in s.flow) {
+    const events = s.flow[id];
+    let n = 0;
+    while (n < events.length && events[n][0] <= cutoff) n++;
+    if (n === events.length) delete s.flow[id];
+    else if (n) events.splice(0, n);
+  }
+}
+
+export function validFlow(s) {
+  if (s.flow === undefined) return true;
+  if (!s.flow || typeof s.flow !== 'object' || Array.isArray(s.flow)) return false;
+  const now = clockTick(s);
+  for (const [id, events] of Object.entries(s.flow)) {
+    if (!Object.hasOwn(ITEMS, id) || isLocal(id) || PARTS[id]) return false;
+    if (!Array.isArray(events) || events.length > MINUTE + 30) return false;
+    let last = -1,
+      total = 0;
+    for (const event of events) {
+      if (!Array.isArray(event) || event.length !== 2) return false;
+      const [tick, n] = event;
+      if (!Number.isSafeInteger(tick) || tick <= last || tick > now || tick <= now - MINUTE - 30)
+        return false;
+      if (!Number.isSafeInteger(n) || n < 1) return false;
+      total += n;
+      last = tick;
+    }
+    if (!Number.isSafeInteger(total) || !(s.delivered?.[id] >= total)) return false;
+  }
+  return true;
+}
+
+export function flowCount(s, id) {
+  if (!Object.hasOwn(ITEMS, id)) return 0;
+  const events = s.flow?.[id];
+  if (!events) return 0;
+  const cutoff = clockTick(s) - MINUTE;
+  let count = 0;
+  for (let i = events.length - 1; i >= 0 && events[i][0] > cutoff; i--) count += events[i][1];
+  return count;
+}
+
+// A pledge leaves ordinary inventory until this stage is dispatched or recalled.
+// Neither move is a factory delivery, so it never writes to the flow history.
+export function stageCount(s, id) {
+  return Object.hasOwn(s.stock, id) ? s.stock[id] + (s.pledged?.[id] ?? 0) : 0;
+}
+
+export function depositStage(s, id) {
+  const { need } = STAGES[s.stage];
+  if (id !== undefined && (typeof id !== 'string' || !Object.hasOwn(need, id)))
+    return 'Этот груз не нужен для текущей поставки';
+  let moved = false;
+  for (const item in need) {
+    if (id !== undefined && item !== id) continue;
+    const paid = s.pledged?.[item] ?? 0;
+    const count = Math.min(need[item] - paid, s.stock[item]);
+    if (count <= 0) continue;
+    s.pledged ??= {};
+    s.pledged[item] = paid + count;
+    s.stock[item] -= count;
+    moved = true;
+  }
+  return moved ? null : 'Нет доступного груза для внесения';
+}
+
+export function withdrawStage(s) {
+  if (!s.pledged || !Object.keys(s.pledged).length) return 'В поставке пока нет груза';
+  add(s.stock, s.pledged);
+  delete s.pledged;
+  return null;
+}
+
+export function meetsStage(s) {
+  const stage = STAGES[s.stage];
+  for (const id in stage.need) if (stageCount(s, id) < stage.need[id]) return false;
+  for (const id in stage.flow) if (flowCount(s, id) < stage.flow[id]) return false;
+  return true;
+}
+
 export function advance(s) {
   const stage = STAGES[s.stage];
-  const error = shortage(s.stock, stage.need);
+  const remaining = { ...stage.need };
+  if (s.pledged) add(remaining, s.pledged, -1);
+  const error = shortage(s.stock, remaining);
   if (error) return error;
-  add(s.stock, stage.need, -1);
+  for (const id in stage.flow) {
+    if (flowCount(s, id) < stage.flow[id]) {
+      return 'Доставьте на склад за минуту — ' + ITEMS[id].name + ' × ' + stage.flow[id];
+    }
+  }
+  add(s.stock, remaining, -1);
+  delete s.pledged;
   add(s.stock, stageReward(s));
   s.science += scienceGrant(s.stage, s);
   if (s.stage === STAGES.length - 1) {
     s.won = true;
     s.launches++;
   } else {
+    if (s.stage === 6) s.launches++;
+    s.won = false;
     s.stage++;
   }
   return null;
@@ -619,20 +758,33 @@ export function draw(s, b) {
     if (b.type === 'assembler') mw -= 2;
     if (b.type === 'processor') mw -= 3;
   }
-  return mw && s.tech?.grid ? Math.max(1, Math.round((mw * 2) / 3)) : mw;
+  if (mw === 0) return 0;
+  const scale = s.tech?.grid ? 2 / 3 : 1;
+  return Math.max(1, Math.round(mw * scale * boost(s, 'power', b.type)));
 }
 
 export function generation(s, b) {
+  const base = BUILDINGS[b.type].generation;
+  if (!base) return 0;
   const bonus = s.tech?.breeder && b.type === 'reactor' ? 50 : 0;
-  return Math.round((BUILDINGS[b.type].generation + bonus) * (1 + s.upgrades.energy * 0.2));
+  return Math.round((base + bonus) * (1 + s.upgrades.energy * 0.2) * boost(s, 'output', b.type));
 }
 
 export function labRate(s) {
-  return 0.25 * (s.tech?.analyzer ? 2 : 1) * (s.tech?.autolab ? 2 : 1);
+  return 0.25 * (s.tech?.analyzer ? 2 : 1) * (s.tech?.autolab ? 2 : 1) * boost(s, 'labs', 'lab');
 }
 
+export function colonyBonus(s) {
+  const n = s.settlements || 0;
+  return Math.round((1000 * n) / (n + 40)) / 10;
+}
+
+export function extractionTime(s, id) {
+  const pump = isFluid(id);
+  return (pump ? 1.4 : 2) / ((1 + 0.3 * s.upgrades.mining) * boost(s, 'speed', pump ? 'pump' : 'miner'));
+}
 function productionRate(s, type) {
-  const rate = 1 + 0.3 * s.upgrades.production;
+  const rate = (1 + colonyBonus(s) / 100) * (1 + 0.3 * s.upgrades.production) * boost(s, 'speed', type);
   if (type === 'smelter' && s.tech?.airflow) return rate * 1.5;
   if (type === 'processor' && s.tech?.optics) return rate * 2;
   if (type === 'launchpad' && s.tech?.launch) return rate * 3;
@@ -689,11 +841,13 @@ function destination(s, b, dir) {
 function accepts(s, b, item, dir, source) {
   if (!b || !enabled(s, b)) return false;
   const batches = s.tech?.bins ? 4 : 2;
+  if (b.lanes && (b.type === 'pipe') !== isFluid(item)) return false;
   switch (b.type) {
     case 'hub':
     case 'depot':
-      return true;
+      return !isLocal(item);
     case 'belt':
+    case 'pipe':
     case 'splitter':
       return b.lanes.length === 0 && b.dir !== (dir + 2) % 4;
     case 'sorter':
@@ -717,18 +871,20 @@ function accepts(s, b, item, dir, source) {
     case 'cutter':
       break;
     default:
-      return false;
+      if (!INDUSTRY_DEFAULTS[b.type]) return false;
   }
   const need = RECIPES[b.recipe].input[item];
   return Boolean(need) && (b.input[item] || 0) < need * batches;
 }
 
-function receive(s, b, item, dir) {
+function receive(s, b, item, dir, fresh) {
   if (b.type === 'hub' || b.type === 'depot') {
     s.stock[item] = (s.stock[item] || 0) + 1;
     s.delivered[item] = (s.delivered[item] || 0) + 1;
+    if (fresh && !PARTS[item]) recordFlow(s, item);
   } else if (b.lanes) {
     const lane = { item, from: dir, dir: b.type === 'bridge' ? dir : b.dir, t: 0 };
+    if (fresh) lane.fresh = true;
     if (b.type === 'splitter' || b.type === 'sorter') route(s, b, lane);
     b.lanes.push(lane);
   } else {
@@ -758,14 +914,15 @@ function produce(s, b, dt) {
   let item, time;
   switch (b.type) {
     case 'miner':
+    case 'pump':
       item = s.ores[key(b.x, b.z)];
-      if (!item) return;
-      time = 2 / (1 + 0.3 * s.upgrades.mining);
+      if (!item || (b.type === 'pump') !== isFluid(item) || RAW_STAGE[item] > s.stage) return;
+      time = extractionTime(s, item);
       break;
     case 'loader':
-      if (!s.stock[b.recipe]) return;
+      if (!s.stock[b.recipe] || isLocal(b.recipe)) return;
       item = b.recipe;
-      time = 0.75 / ((1 + 0.4 * s.upgrades.belts) * (s.tech?.feeder ? 1.5 : 1));
+      time = 0.75 / ((1 + 0.4 * s.upgrades.belts) * (s.tech?.feeder ? 1.5 : 1) * boost(s, 'speed', 'loader'));
       break;
     case 'lab': {
       const points = dt * labRate(s);
@@ -797,6 +954,12 @@ function produce(s, b, dt) {
     case 'processor':
     case 'launchpad':
     case 'cutter':
+    case 'kiln':
+    case 'refinery':
+    case 'chemical':
+    case 'foundry':
+    case 'matrix':
+    case 'dock':
       if (!b.job) {
         const id = b.recipe || autoRecipe(b);
         if (!id) return;
@@ -872,7 +1035,10 @@ function transfer(s, target, request) {
     b.progress = 0;
   }
   b.running = true;
-  receive(s, target, item, dir);
+  // Only an actual extraction or transformation creates new cargo. Logistics
+  // propagate its origin; warehouse withdrawals can never earn production credit.
+  const fresh = lane ? lane.fresh === true : b.type !== 'loader';
+  receive(s, target, item, dir, fresh);
   target.turn = (dir + 1) % 4;
 }
 
@@ -882,7 +1048,9 @@ export function step(s, dt) {
   const machineDt = used > total ? (dt * total) / used : dt;
   const movement = dt * 1.6 * (1 + 0.4 * s.upgrades.belts);
   const pending = new Map();
+  const lastTick = clockTick(s);
   s.t += dt;
+  if (Math.floor(lastTick / 30) !== Math.floor(clockTick(s) / 30)) expireFlow(s);
   for (const b of list) {
     b.running = false;
     if (!enabled(s, b)) continue;
@@ -890,7 +1058,7 @@ export function step(s, dt) {
       if (b.type === 'tunnel' && !tunnelPeer(s, b)) continue;
       for (const lane of b.lanes) {
         const prev = lane.t;
-        lane.t = Math.min(1, lane.t + movement);
+        lane.t = Math.min(1, lane.t + movement * boost(s, 'speed', b.type));
         if ((b.type === 'splitter' || b.type === 'sorter') && lane.t >= 0.5 && !route(s, b, lane)) {
           lane.t = Math.max(prev, 0.5);
           if (lane.t > prev) b.running = true;
@@ -920,7 +1088,10 @@ function exitStatus(s, b, item, dir) {
   if (!dst) return 'Подключите выход';
   if (!enabled(s, dst)) return 'Получатель отключён';
   if (accepts(s, dst, item, dir, b)) return 'Передача груза';
-  if (dst.type === 'belt' || dst.type === 'splitter') {
+  if (isLocal(item) && (dst.type === 'depot' || dst.type === 'hub')) return 'Сырьё не принимается';
+  if (isFluid(item) && dst.lanes && dst.type !== 'pipe') return 'Нужна труба';
+  if (!isFluid(item) && dst.type === 'pipe') return 'Только для жидкостей';
+  if (dst.type === 'belt' || dst.type === 'pipe' || dst.type === 'splitter') {
     if (wrap(dst.dir + 2) === dir) return 'Встречное движение';
   } else if (dst.type === 'sorter' || dst.type === 'tunnel') {
     if (dst.dir !== dir) return 'Вход только сзади';
@@ -962,6 +1133,7 @@ export function status(s, b) {
   if (b.type === 'loader' && b.progress === 1) return exitStatus(s, b, b.recipe, b.dir);
   if (b.type === 'lab') return 'Исследование';
   if (b.type === 'miner') return 'Добыча';
+  if (b.type === 'pump') return 'Перекачка';
   if (b.type === 'loader') return 'Выгрузка';
   if (!b.job && !b.running) return 'Ждёт сырьё';
   return 'Производство';

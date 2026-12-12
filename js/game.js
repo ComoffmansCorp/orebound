@@ -15,8 +15,16 @@ import {
   status,
   togglePause,
   setRule,
+  meetsStage,
+  depositStage,
+  withdrawStage,
 } from './sim.js';
-import { ores, starter } from './world.js';
+import { drawAtlas } from './atlas.js';
+import { previewBuilding, stopPreview } from './turntable.js';
+import { tracked, rewards, milestones, updateMilestone, specimen } from './milestones.js';
+import { supplyColony } from './colony.js';
+import { rescue, ARCHIVE } from './campaign.js';
+import { ores, starter, regionAt, regions } from './world.js';
 import { FactoryView } from './view.js';
 import { design, orient, key, check, construct, starterChip, readSave, serialize } from './plans.js';
 import {
@@ -30,7 +38,6 @@ import {
   modalContent,
   machineTip,
   slots,
-  ready,
 } from './interface.js';
 import { svg } from './glyphs.js';
 
@@ -279,7 +286,34 @@ function updateSettings() {
   view.renderer.shadowMap.needsUpdate = true;
   preview();
 }
+function preferredNode(advanced) {
+  const grid = Object.keys(TECH).filter((n) => TECH[n].stage >= 7 === advanced);
+  return grid.find((n) => !canLearn(s, n)) || grid.find((n) => !s.tech[n]) || grid.at(-1);
+}
+function story(i = s.stage, letters = false, calc = false, colonizing = false) {
+  ui.colonizing = colonizing;
+  ui.chapter = i;
+  ui.letters = letters;
+  ui.calc = calc;
+  modal('story');
+}
+function goals(tier = s.stage, project = 'main', activeTab = false) {
+  ui.tier = tier;
+  ui.project = project;
+  ui.activeTab = activeTab;
+  ui.reward = rewards(tier, project)[0];
+  modal('goals');
+}
+function pinned(activeTab = true) {
+  const k = tracked(s);
+  goals(k === 'main' ? s.stage : TECH[k].stage, k, activeTab);
+}
+function displayModel() {
+  const target = $('turntable');
+  if (target) previewBuilding(target, ui.reward, view);
+}
 function modal(id) {
+  stopPreview();
   const previous = ui.modal;
   const scroll = $('modal').querySelector('.tree-scroll');
   const offset = scroll ? [scroll.scrollLeft, scroll.scrollTop] : null;
@@ -287,14 +321,26 @@ function modal(id) {
   keys.clear();
   hideHint();
   $('modal').classList.toggle('tree', id === 'tech');
-  if (id === 'tech' && previous !== 'tech')
-    ui.node =
-      Object.keys(TECH).find((n) => !canLearn(s, n)) ||
-      Object.keys(TECH).find((n) => !s.tech?.[n]) ||
-      'station';
+  for (const name of ['atlas', 'story', 'win', 'goals']) $('modal').classList.toggle(name, id === name);
+  if (id === 'tech' && previous !== 'tech') ui.node = ui.openNode || preferredNode(s.stage >= 7);
+  ui.openNode = null;
+
   $('shade').hidden = !id;
+  if (!id) $('modal').replaceChildren();
   if (id) {
-    $('modal').innerHTML = modalContent(ui);
+    $('modal').innerHTML = id === 'goals' ? milestones(ui) : modalContent(ui);
+    if (id === 'goals') {
+      updateMilestone(ui);
+      displayModel();
+      for (const row of $('modal').querySelectorAll('nav')) {
+        const active = row.querySelector('.sel');
+        if (active) row.scrollLeft = active.offsetLeft + (active.offsetWidth - row.clientWidth) / 2;
+      }
+    }
+    if (id === 'atlas') drawAtlas(ui);
+    if (id === 'story')
+      $('modal').querySelector('.viewed')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+
     if (id === 'tech') {
       const el = $('modal').querySelector('.tree-scroll');
       if (offset) {
@@ -340,7 +386,7 @@ function cinematic(kind) {
   document.body.classList.toggle('cinematic', !!kind);
   bar.classList.toggle('launch', kind === 'launch');
   if (kind === 'launch') {
-    flight.launch();
+    flight.launch(s.won);
     score.launch();
     bar.innerHTML =
       '<span id="counter"></span><button data-act="exitFilm">Пропустить ' +
@@ -358,7 +404,8 @@ function cinematic(kind) {
     if (flight.movie) {
       flight.finish();
       score.endLaunch();
-      modal('win');
+      if (s.won) modal('win');
+      else story();
     }
     flight.stopTour();
     preview();
@@ -375,7 +422,7 @@ function close() {
 function choose(type, plan = null) {
   if (type && B[type] && B[type].stage > s.stage) {
     toast(B[type].name + ' откроется на этапе ' + (B[type].stage + 1));
-    panel('stages');
+    goals(B[type].stage);
     return;
   }
   if (ui.tool === type && ui.plan === plan) {
@@ -386,7 +433,7 @@ function choose(type, plan = null) {
   ui.plan = plan;
   panel();
   if (type === 'copy') toast('Выберите два угла участка. База не копируется.');
-  if (plan) toast('Выберите свободное место. R поворачивает всю линию.');
+  if (plan) toast('Выберите место. R поворачивает всю линию.');
 }
 function rotateSelection() {
   if (ui.tool || ui.plan) {
@@ -441,7 +488,7 @@ function buildAt(p, dir = ui.dir, quiet = false) {
     removeMode = ui.tool === 'remove';
   const old = s.buildings[k];
   if (quiet && removeMode && !old) return;
-  if (quiet && ui.tool === 'belt' && old && (old.type !== 'belt' || old.dir === dir)) return;
+  if (quiet && ['belt', 'pipe'].includes(ui.tool) && old && (old.type !== ui.tool || old.dir === dir)) return;
   const blocks = removeMode ? [] : getPlan(p, dir);
   const changes = (removeMode ? [p] : blocks).map((b) => ({
     x: b.x,
@@ -464,8 +511,10 @@ function buildAt(p, dir = ui.dir, quiet = false) {
   sync();
 }
 function progressStage() {
+  const launched = s.stage === 6;
   const err = advance(s);
   if (err) return toast(err, true);
+  delete s.tracked;
   $('toasts').replaceChildren();
   edits.length = 0;
   stageReady = false;
@@ -474,28 +523,155 @@ function progressStage() {
   refresh(ui);
   save();
   view.burst(0, -1, '#58eeff', 42);
-  if (s.won) {
+  if (s.won || launched) {
     cinematic('launch');
   } else {
     tone('success');
     toast('Открыт этап ' + (s.stage + 1) + ' · ' + STAGES[s.stage].name);
-    panel('stages');
+    pinned();
   }
 }
 function run(action, value) {
   hideHint();
   let err;
+  if (
+    ['story', 'goals'].includes(ui.modal) &&
+    ['plan', 'chip', 'recipe', 'panel', 'advance', 'tool'].includes(action)
+  ) {
+    modal(null);
+    clearSelection();
+  }
   switch (action) {
+    case 'goals':
+      return pinned(false);
+    case 'activeGoal':
+      return pinned();
+    case 'selectTier':
+      return goals(+value);
+    case 'project':
+      return goals(ui.tier, value);
+    case 'showReward': {
+      stopPreview();
+      ui.reward = value;
+      $('modal')
+        .querySelectorAll('.ms-loot button')
+        .forEach((el) => {
+          const on = el.dataset.act === 'showReward ' + value;
+          el.classList.toggle('sel', on);
+          el.setAttribute('aria-pressed', String(on));
+        });
+      $('modal').querySelector('.ms-preview').innerHTML = specimen(ui);
+      displayModel();
+      return;
+    }
+    case 'openPrereq':
+      return goals(TECH[value].stage, value);
+    case 'openTech':
+      ui.openNode = value;
+      return modal('tech');
+    case 'bill':
+      return story(+value, false, true);
+    case 'reserve':
+    case 'returnStock': {
+      const err = action === 'reserve' ? depositStage(s, value) : withdrawStage(s);
+      if (err) return toast(err, true);
+      save();
+      refresh(ui);
+      return goals(s.stage, 'main', true);
+    }
+    case 'track': {
+      if (value !== 'main') {
+        const t = TECH[value];
+        if (!t || s.stage < t.stage || s.tech[value] || t.need.some((n) => !s.tech[n])) return;
+        s.tracked = value;
+      } else delete s.tracked;
+      objective(s);
+      refresh(ui);
+      save();
+      return pinned();
+    }
+    case 'fund': {
+      const err = learn(s, value);
+      if (err) return toast(err, true);
+      delete s.tracked;
+      objective(s);
+      refresh(ui);
+      save();
+      tone('success');
+      toast('Изучено · ' + TECH[value].name);
+      if (ui.modal === 'goals') return goals(s.stage, 'main', true);
+      return;
+    }
+    case 'chapter':
+      return story(value != null ? +value : s.stage);
+    case 'colony':
+      if (s.won) return story(s.stage, false, false, true);
+      return;
+    case 'settle': {
+      const err = supplyColony(s);
+      if (err) return toast(err, true);
+      save();
+      tone('success');
+      objective(s);
+      refresh(ui);
+      return story(s.stage, false, false, true);
+    }
+    case 'letters':
+      return story(s.stage, true);
+    case 'calculation':
+      return story(ui.chapter, false, !ui.calc);
+    case 'rescue':
+      if (rescue(s, +value)) {
+        save();
+        tone('success');
+        refresh(ui);
+        story(s.stage, true);
+        toast(ARCHIVE[+value].name + ' · груз принят');
+      }
+      return;
+    case 'atlas':
+      ui.point = { x: view.target.x, z: view.target.z };
+      ui.region = regionAt(ui.point.x, ui.point.z);
+      ui.ore = value || null;
+      return modal('atlas');
+    case 'mapRegion':
+      ui.region = +value;
+      return modal('atlas');
+    case 'mapOre':
+      ui.ore = value === 'all' || value === ui.ore ? null : value;
+      return modal('atlas');
+    case 'jump': {
+      const [x, z] = value.split(',').map(Number);
+      modal(null);
+      clearSelection();
+      view.target.set(x, 0, z);
+      view.move(0, 0);
+      view.burst(x, z, '#62f1ff', 35);
+      toast(regions[regionAt(x, z)].name + ' · ' + x + ', ' + z);
+      return;
+    }
+    case 'gridPage':
+      ui.node = preferredNode(value === 'late');
+      return modal('tech');
     case 'close':
       return close();
     case 'panel':
-      return value === 'tech' ? modal('tech') : panel(ui.panel === value ? null : value);
+      if (value === 'stages') return goals();
+      return value === 'atlas'
+        ? run('atlas')
+        : value === 'tech'
+          ? modal('tech')
+          : panel(ui.panel === value ? null : value);
     case 'node':
       ui.node = value;
       return modal('tech');
     case 'learn': {
       const err = learn(s, value);
       if (!err) {
+        if (s.tracked === value) {
+          delete s.tracked;
+          objective(s);
+        }
         tone('success');
         refresh(ui);
         save();
@@ -748,7 +924,7 @@ function extendLine(p) {
     const dx = p.x - tail.x,
       dz = p.z - tail.z;
     const d = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 0 : 2) : dz > 0 ? 1 : 3;
-    if (ui.tool === 'belt' && d !== ui.dir) {
+    if (['belt', 'pipe'].includes(ui.tool) && d !== ui.dir) {
       ui.dir = d;
       buildInfo(ui);
     }
@@ -773,7 +949,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   const { x, y } = pos(e);
-  const draw = e.button === 0 && !keys.has('ShiftLeft') && ['belt', 'remove'].includes(ui.tool);
+  const draw = e.button === 0 && !keys.has('ShiftLeft') && ['belt', 'pipe', 'remove'].includes(ui.tool);
   drag = {
     id: e.pointerId,
     x,
@@ -878,6 +1054,9 @@ $('map').onpointermove = (e) => {
   if (e.buttons) mapNav(e);
 };
 const hotkeys = {
+  KeyM: 'atlas',
+  KeyJ: 'chapter',
+  KeyU: 'goals',
   KeyQ: 'turn -1',
   KeyE: 'turn 1',
   KeyF: 'tour',
@@ -903,7 +1082,13 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return close();
   }
-  if (ui.modal === 'tech' && e.code === 'KeyT') return close();
+  if (
+    (ui.modal === 'atlas' && e.code === 'KeyM') ||
+    (ui.modal === 'goals' && e.code === 'KeyU') ||
+    (ui.modal === 'story' && e.code === 'KeyJ') ||
+    (ui.modal === 'tech' && e.code === 'KeyT')
+  )
+    return close();
   if (flight.movie) return;
   if (flight.tour) {
     if (e.code === 'KeyF') return cinematic(null);
@@ -978,7 +1163,7 @@ function frame(now) {
     hideHint();
     preview();
   }
-  if (!ui.modal && !flight.movie && !document.hidden) acc += dt * ui.speed;
+  if ((!ui.modal || ui.modal === 'goals') && !flight.movie && !document.hidden) acc += dt * ui.speed;
   while (acc >= 1 / 30) {
     step(s, 1 / 30);
     acc -= 1 / 30;
@@ -996,16 +1181,31 @@ function frame(now) {
   display += dt;
   if (flight.movie) {
     const t = flight.clock;
-    $('counter').textContent = t < 3 ? 'T − 0' + Math.ceil(3 - t) : 'T + 0' + Math.floor(t - 3);
+    $('counter').textContent = s.won
+      ? t < 3
+        ? 'ЛИРА · СТАРТ'
+        : t < 8
+          ? 'ПЕРЕХОД'
+          : 'ЛИРА · ПРИБЫТИЕ'
+      : t < 3
+        ? 'T − 0' + Math.ceil(3 - t)
+        : 'T + 0' + Math.floor(t - 3);
     if (t >= 12) cinematic(null);
   }
   if (display > 0.115) {
     display = 0;
     refresh(ui);
+    if (ui.modal === 'goals') updateMilestone(ui);
     view.minimap($('map'), s);
-    const available = ready(s, STAGES[s.stage].need);
+    const available = meetsStage(s);
     if (!stageReady && available && !flight.movie) {
-      toast(s.stage === 6 ? 'Ракета готова к запуску' : 'Поставка готова. Отгрузите её в панели этапа.');
+      toast(
+        s.stage === 14
+          ? 'Флот готов к прыжку'
+          : s.stage === 6
+            ? 'Ракета готова к запуску'
+            : 'Поставка готова. Выберите главную цель в разделе развития.'
+      );
       if (ctx) tone('success');
     }
     stageReady = available;
@@ -1023,6 +1223,7 @@ sync();
 view.draw(s, 0);
 $('loading').hidden = true;
 document.body.dataset.ready = '1';
+if (new URLSearchParams(location.search).has('goals')) pinned(false);
 if (recovery) toast('Повреждённое сохранение отложено. Начата новая игра.', true);
 if (!storage) save();
 setInterval(save, 10000);

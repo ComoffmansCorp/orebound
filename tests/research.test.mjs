@@ -9,6 +9,7 @@ import {
   draw,
   fulfill,
   generation,
+  isLocal,
   labRate,
   order,
   place,
@@ -26,17 +27,18 @@ const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-7, a + ' expected near ' 
 const run = (s, seconds) => {
   for (let i = 0; i < seconds * 30; i++) step(s, 1 / 30);
 };
-const nodes = Object.keys(TECH).sort((a, b) => TECH[a].stage - TECH[b].stage);
+const all = Object.keys(TECH).sort((a, b) => TECH[a].stage - TECH[b].stage);
+const nodes = all.filter((id) => TECH[id].stage <= 6);
 
 function funded(initial = starter) {
   const s = createGame(ores, initial, 0);
-  s.stage = STAGES.length - 1;
-  s.science = 1000;
-  for (const id of Object.keys(ITEMS)) s.stock[id] = 100;
+  s.stage = 6;
+  s.science = 20000;
+  for (const id of Object.keys(ITEMS)) if (!isLocal(id)) s.stock[id] = 1000;
   return s;
 }
 
-test('four research lanes cover seven stages with reachable cross-lane dependencies', () => {
+test('four research lanes cover both chapters with reachable cross-lane dependencies', () => {
   assert.equal(LANES.length, 4);
   const cells = new Set();
   let crossings = 0;
@@ -46,7 +48,7 @@ test('four research lanes cover seven stages with reachable cross-lane dependenc
     assert.ok(!cells.has(key));
     cells.add(key);
     assert.ok(t.name && t.desc && t.price > 0);
-    if (t.stage === 0) assert.deepEqual(t.need, []);
+    if (t.stage === 0 || t.stage === 7) assert.deepEqual(t.need, []);
     else assert.ok(t.need.length >= 1 && t.need.length <= 2);
     for (const id of t.need) {
       assert.equal(TECH[id].stage, t.stage - 1);
@@ -56,7 +58,8 @@ test('four research lanes cover seven stages with reachable cross-lane dependenc
       assert.ok(count > 0 && RECIPES[id].stage < t.stage);
     }
   }
-  assert.equal(cells.size, 28);
+  assert.equal(nodes.length, 28);
+  assert.equal(cells.size, 60);
   assert.ok(crossings >= 4);
 });
 
@@ -113,7 +116,7 @@ test('purchases gate both prerequisites and materials and never charge on reject
   assert.equal(s.stock.chip, 0);
 });
 
-test('all 28 nodes debit their exact prices once and retain their effects through save/load', () => {
+test('all 28 first-chapter nodes debit their exact prices once and retain their effects through save/load', () => {
   const s = funded();
   for (const id of nodes) {
     const science = s.science;
@@ -138,6 +141,34 @@ test('all 28 nodes debit their exact prices once and retain their effects throug
   }
   run(loaded, 60);
   assert.ok(loaded.delivered.plate >= 50 && loaded.delivered.wire >= 50);
+});
+
+test('the 32 industrial nodes preserve original effects, add equipment bonuses and survive reload', () => {
+  const s = funded();
+  for (const id of nodes) ok(learn(s, id));
+  assert.ok(learn(s, 'kilns'));
+  ok(advance(s));
+  for (const id of all.filter((id) => TECH[id].stage >= 7)) {
+    const node = TECH[id];
+    s.stage = node.stage;
+    const points = s.science;
+    const stock = { ...s.stock };
+    ok(learn(s, id));
+    assert.ok(learn(s, id));
+    assert.equal(s.science, points - node.price);
+    for (const key in stock) assert.equal(s.stock[key], stock[key] - (node.cost[key] || 0));
+    assert.ok(validTech(s));
+  }
+  const loaded = readSave(serialize(s));
+  assert.deepEqual(loaded, s);
+  assert.equal(Object.keys(loaded.tech).length, 60);
+  assert.equal(generation(loaded, { type: 'reactor' }), 346);
+  assert.equal(draw(loaded, { type: 'processor' }), 2);
+  assert.equal(draw(loaded, { type: 'dock' }), 11);
+  close(labRate(loaded), 1.6);
+  for (const [id, factor] of Object.entries({ coke: 1.45, cell: 1.5, ark: 1.6, plate: 1.5 * 1.35 })) {
+    close(recipeTime(loaded, id), RECIPES[id].time / (1.9 * factor));
+  }
 });
 
 test('larger machine buffers, loaders and accelerated production change live throughput', () => {
@@ -190,6 +221,8 @@ test('order efficiency and orbital rewards affect actual deliveries without crea
   for (const [item, n] of Object.entries(payout)) assert.equal(s.stock[item], previous[item] + n);
   assert.equal(s.science, points + current.science + grant);
   assert.equal(s.stock.rocket, 0);
+  assert.equal(s.stage, 7);
+  assert.equal(s.won, false);
   assert.ok(advance(s));
   assert.equal(s.launches, 1);
 });

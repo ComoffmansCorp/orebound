@@ -881,6 +881,440 @@ function painter(tools) {
   );
 }
 
+// A lower, simpler chassis for the large production lines. Three identical
+// steel bays take inputs, the painted bay and its blue lights mark the output.
+function processBed({ box, radial }, paint) {
+  box(ink, 0, 0.114, 0, 0.893, 0.221, 0.893, 0.124);
+  box(steel, 0, 0.283, 0, 0.824, 0.174, 0.824, 0.071);
+  box(rubber, 0, 0.37, 0, 0.842, 0.07, 0.842, 0.069, 0.012);
+  radial(
+    4,
+    0.513,
+    0.106,
+    () => {
+      box(rubber, 0, 0, 0, 0.197, 0.193, 0.162, 0.026);
+      box(paint, 0, 0.093, 0, 0.172, 0.06, 0.134, 0.021);
+      box(steel, 0, 0.126, 0.012, 0.054, 0.017, 0.048);
+    },
+    pi / 4
+  );
+  radial(4, 0.445, 0.22, (i) => {
+    const color = i === 1 ? paint : steel;
+    box(ink, 0, 0, 0, 0.454, 0.206, 0.076);
+    box(edge, 0, -0.106, 0, 0.416, 0.038, 0.092);
+    box(color, 0, 0.126, 0, 0.528, 0.062, 0.1, 0.018);
+    for (const s of sides) {
+      box(color, s * 0.225, 0, 0, 0.067, 0.228, 0.094);
+      box(i === 1 ? ice : amber, s * 0.225, 0.051, 0.05, 0.034, 0.057, 0.009);
+    }
+  });
+}
+
+function pump(tools) {
+  const { box, pipe, cyl, part, grille } = tools;
+  const ocean = 0x1487d4;
+  processBed(tools, ocean);
+  // An A-frame supports a walking beam. Its polished rod follows the
+  // attachment point in both axes while the lower end remains in the sleeve.
+  box(ocean, -0.244, 0.514, 0, 0.291, 0.222, 0.57, 0.047, 0.021);
+  grille(-0.262, 0.631, 0, 5, 0.171, 0.282);
+  for (const s of sides) {
+    const z = s * 0.158;
+    pipe(steel, [-0.193, 0.476, z], [0.01, 0.941, z], 0.05, 6);
+    pipe(ocean, [0.188, 0.427, z], [0.01, 0.941, z], 0.054, 6);
+    box(chrome, 0.19, 0.452, z, 0.11, 0.08, 0.134);
+    pipe(rubber, [-0.242, 0.532, s * 0.245], [-0.242, 0.532, s * 0.328], 0.103, 10);
+    pipe(yellow, [-0.242, 0.532, s * 0.33], [-0.242, 0.532, s * 0.35], 0.061, 8);
+  }
+  pipe(ink, [0.01, 0.953, -0.221], [0.01, 0.953, 0.221], 0.077, 10);
+  for (const s of sides) pipe(chrome, [0.01, 0.953, s * 0.218], [0.01, 0.953, s * 0.232], 0.05, 6);
+  cyl(steel, 0.32, 0.479, 0, 0.094, 0.154, 0.094, 8);
+  cyl(ocean, 0.32, 0.546, 0, 0.091, 0.065, 0.091, 8);
+  cyl(ink, 0.32, 0.588, 0, 0.064, 0.043, 0.064, 8);
+  pipe(edge, [0.32, 0.481, 0.024], [0.32, 0.481, 0.269], 0.034, 6);
+  pipe(edge, [0.332, 0.481, 0.26], [-0.127, 0.481, 0.26], 0.033, 6);
+  box(steel, 0.053, 0.452, 0.26, 0.067, 0.136, 0.092);
+  box(cyan, 0.055, 0.528, 0.26, 0.043, 0.013, 0.043);
+  const angle = (t, active) => (active ? 0.323 * Math.sin(2.94 * t) : -0.135);
+  part(
+    [0.01, 0.953, 0],
+    (g, t, active) => {
+      g.rotation.z = angle(t, active);
+    },
+    ({ at, box, pipe, hazard }) => {
+      box(ochre, -0.037, 0, 0, 0.715, 0.121, 0.189, 0.022, 0.012);
+      box(yellow, -0.037, 0.048, 0, 0.733, 0.072, 0.198, 0.021, 0.011);
+      hazard(-0.146, 0.089, 0, 4, 0.075, 0.119);
+      box(rubber, -0.317, -0.085, 0, 0.117, 0.127, 0.218, 0.019);
+      box(steel, 0.326, 0, 0, 0.106, 0.284, 0.221, 0.032, 0.01);
+      at([0.375, -0.015, 0], [0, 0, 0.099], () => {
+        box(gold, 0, 0, 0, 0.1, 0.327, 0.251, 0.023, 0.014);
+      });
+      pipe(ink, [0.329, -0.036, -0.127], [0.329, -0.036, 0.127], 0.047, 8);
+    }
+  );
+  part(
+    [0.321, 0.537, 0],
+    (g, t, active) => {
+      const a = angle(t, active);
+      g.position.x = 0.01 + 0.309 * Math.cos(a);
+      g.scale.y = 0.416 + 0.309 * Math.sin(a);
+    },
+    ({ cyl }) => cyl(chrome, 0, 0.5, 0, 0.026, 1, 0.026, 8)
+  );
+}
+
+function kiln(tools) {
+  const { box, cyl, at, part, ring, hazard } = tools;
+  const clay = 0xe45125;
+  processBed(tools, clay);
+  // Rotary refractory drum. The open mouth faces the outbound conveyor.
+  box(clay, -0.287, 0.582, 0, 0.213, 0.368, 0.575, 0.038, 0.022);
+  box(ink, -0.397, 0.589, 0.041, 0.019, 0.182, 0.302);
+  for (let i = -1; i <= 1; i++) box(steel, -0.412, 0.593 + i * 0.051, 0.041, 0.02, 0.025, 0.27);
+  for (const s of sides) {
+    box(steel, 0.069, 0.467, s * 0.25, 0.453, 0.115, 0.141, 0.02);
+    hazard(0.099, 0.532, s * 0.283, 4, 0.067, 0.065);
+  }
+  cyl(ink, -0.29, 0.831, -0.26, 0.092, 0.427, 0.081, 8);
+  for (const y of [0.839, 0.968]) cyl(chrome, -0.29, y, -0.26, 0.095, 0.051, 0.09, 8);
+  ring(steel, -0.29, 1.053, -0.26, 0.086, 0.029, 0.035, 8);
+  cyl(amber, -0.29, 1.059, -0.26, 0.046, 0.017, 0.046, 8);
+  at([0.032, 0.732, 0.023], [0, 0, -pi / 2], () => {
+    cyl(rubber, 0, 0, 0, 0.271, 0.649, 0.271, 12);
+    for (const s of sides) ring(edge, 0, s * 0.241, 0, 0.304, 0.044, 0.061, 12);
+    ring(clay, 0, 0.319, 0, 0.283, 0.085, 0.064, 12);
+    ring(ink, 0, 0.349, 0, 0.233, 0.038, 0.044, 12);
+    cyl(red, 0, 0.336, 0, 0.196, 0.041, 0.196, 12);
+    cyl(amber, 0, 0.362, 0, 0.146, 0.014, 0.146, 12);
+    cyl(glow(0xfff89e), 0, 0.373, 0, 0.086, 0.015, 0.086, 10);
+  });
+  part(
+    [0.032, 0.732, 0.023],
+    (g, t, active) => {
+      g.rotation.x = active ? t * 1.52 : 0.45;
+    },
+    ({ at, radial, box }) => {
+      at([0, 0, 0], [0, 0, -pi / 2], () => {
+        radial(8, 0.268, 0, () => {
+          box(clay, 0, 0, 0, 0.191, 0.396, 0.043, 0.019);
+          box(ochre, 0, 0, 0.019, 0.121, 0.315, 0.019);
+          box(amber, 0, 0, 0.033, 0.052, 0.25, 0.014);
+        });
+      });
+    }
+  );
+}
+
+function refinery(tools) {
+  const { box, at, cyl, lathe, pipe, hazard, part } = tools;
+  processBed(tools, gold);
+  // Insulated distillation column beside the two fraction tanks.
+  const x = -0.241,
+    z = -0.203;
+  cyl(steel, x, 0.775, z, 0.141, 0.756, 0.125, 12);
+  cyl(ivory, x, 0.826, z, 0.127, 0.596, 0.116, 12);
+  for (const y of [0.563, 0.815, 1.072]) {
+    cyl(gold, x, y, z, 0.171, 0.058, 0.171, 12);
+    cyl(ink, x, y - 0.029, z, 0.147, 0.027, 0.147, 12);
+  }
+  cyl(steel, x, 1.144, z, 0.109, 0.123, 0.059, 10);
+  cyl(coral, x, 1.193, z, 0.066, 0.044, 0.065, 8);
+  part(
+    [x, 1.216, z],
+    (g, t, active) => {
+      g.visible = active;
+      g.scale.y = 0.91 + 0.2 * Math.sin(15 * t) + 0.12 * Math.cos(23 * t);
+    },
+    ({ cyl }) => {
+      cyl(amber, 0, 0.042, 0, 0.034, 0.084, 0.063, 7);
+      cyl(glow(0xffed96), 0, 0.116, 0, 0.063, 0.071, 0.007, 7);
+    }
+  );
+  for (const [x, z, height] of [
+    [-0.186, 0.184, 0.396],
+    [0.192, -0.151, 0.518],
+  ]) {
+    cyl(rubber, x, 0.459, z, 0.19, 0.117, 0.181, 12);
+    lathe(
+      chrome,
+      x,
+      0.495,
+      z,
+      [
+        [0.172, 0],
+        [0.172, height - 0.091],
+        [0.132, height - 0.039],
+        [0.079, height - 0.022],
+      ],
+      12,
+      true
+    );
+    cyl(steel, x, 0.495 + height, z, 0.081, 0.055, 0.073, 10);
+    cyl(ochre, x, 0.561, z, 0.175, 0.094, 0.175, 12);
+    cyl(yellow, x, 0.61, z, 0.175, 0.049, 0.175, 12);
+    cyl(steel, x, 0.434 + height, z, 0.172, 0.028, 0.172, 12);
+  }
+  pipe(gold, [-0.193, 0.907, 0.186], [-0.193, 0.907, -0.241], 0.034);
+  pipe(gold, [0.193, 1.025, -0.153], [-0.217, 1.025, -0.153], 0.037);
+  pipe(edge, [0.328, 0.502, 0.258], [0.328, 0.89, 0.258], 0.044);
+  pipe(edge, [0.328, 0.88, 0.258], [0.328, 0.88, -0.139], 0.044);
+  box(steel, 0.179, 0.561, 0.228, 0.271, 0.303, 0.276, 0.035, 0.018);
+  box(gold, 0.168, 0.703, 0.221, 0.257, 0.069, 0.268, 0.024, 0.012);
+  hazard(0.169, 0.743, 0.233, 3, 0.064, 0.108);
+  at([0.157, 0.555, 0.375], [pi / 2, 0, 0], () => {
+    at([0, 0, 0], [0, pi / 6, 0], () => {
+      cyl(ink, 0, 0, 0, 0.127, 0.018, 0.127, 3);
+      cyl(yellow, 0, 0.011, 0, 0.106, 0.011, 0.106, 3);
+    });
+    box(ink, 0, 0.022, -0.021, 0.02, 0.014, 0.061);
+    box(ink, 0, 0.022, 0.028, 0.022, 0.013, 0.018);
+  });
+}
+
+function chemical(tools) {
+  const { at, box, cyl, lathe, ring, pipe, part, grille } = tools;
+  const acid = 0x38d983;
+  processBed(tools, acid);
+  const cx = 0.081,
+    cz = 0.066;
+  grille(-0.262, 0.418, -0.254, 4, 0.189, 0.161);
+  pipe(edge, [-0.294, 0.491, 0.102], [-0.294, 0.491, 0.297], 0.033, 6);
+  pipe(edge, [-0.302, 0.491, 0.295], [0.079, 0.491, 0.295], 0.033, 6);
+  cyl(steel, cx, 0.487, cz, 0.289, 0.188, 0.264, 12, 0.019);
+  cyl(ink, cx, 0.566, cz, 0.296, 0.074, 0.283, 12);
+  lathe(
+    0x079657,
+    cx,
+    0.598,
+    cz,
+    [
+      [0.243, 0],
+      [0.273, 0.069],
+      [0.273, 0.203],
+    ],
+    12,
+    true
+  );
+  lathe(
+    green,
+    cx,
+    0.792,
+    cz,
+    [
+      [0.274, 0],
+      [0.268, 0.065],
+      [0.185, 0.109],
+    ],
+    12,
+    true
+  );
+  ring(ice, cx, 0.811, cz, 0.275, 0.023, 0.016, 12);
+  cyl(ivory, cx, 0.912, cz, 0.239, 0.094, 0.193, 12, 0.013);
+  cyl(steel, cx, 0.976, cz, 0.143, 0.049, 0.143, 12);
+  cyl(ink, cx, 1.002, cz, 0.097, 0.012, 0.097, 12);
+  for (const s of sides) {
+    const x = s === 1 ? -0.296 : 0.068,
+      z = s === 1 ? 0.069 : -0.296;
+    cyl(violet, x, 0.611, z, 0.099, 0.399, 0.099, 10, 0.012);
+    cyl(ivory, x, 0.691, z, 0.104, 0.074, 0.105, 10);
+    cyl(steel, x, 0.838, z, 0.097, 0.093, 0.058, 10);
+    pipe(chrome, [x, 0.865, z], [x, 1.007, z], 0.029);
+    pipe(chrome, [x, 0.999, z], [cx, 0.999, cz], 0.03);
+  }
+  at([cx, 0.748, cz], [0, 0.418, 0], () => {
+    for (const s of sides) {
+      box(ivory, s * 0.264, 0, 0, 0.089, 0.364, 0.103, 0.015, 0.008);
+      box(steel, s * 0.276, -0.027, 0, 0.092, 0.139, 0.118, 0.015);
+    }
+  });
+  // A single batched flow of illuminated bubbles circulates in the tank.
+  part(
+    [cx, 0.698, cz],
+    (g, t, active) => {
+      g.rotation.y = active ? t * 1.58 : 0;
+      g.position.y = 0.698 + (active ? 0.024 * Math.sin(t * 5) : 0);
+    },
+    ({ radial, cyl }) => {
+      radial(9, 0.265, 0, (i) => {
+        const r = i % 2 ? 0.017 : 0.029;
+        cyl(i % 2 ? ice : green, 0, 0.054 * Math.cos(i * 2.35), 0, r, r * 1.53, r * 0.85, 6);
+      });
+      cyl(green, 0, 0.354, 0, 0.071, 0.048, 0.067, 8);
+    }
+  );
+}
+
+function foundry(tools) {
+  const { box, pipe, part, hazard } = tools;
+  const vermilion = 0xf75d14;
+  processBed(tools, vermilion);
+  box(edge, 0.271, 0.457, 0, 0.239, 0.113, 0.532, 0.021, 0.009);
+  box(ink, 0.271, 0.514, 0, 0.19, 0.029, 0.462, 0.021);
+  box(red, 0.271, 0.526, 0, 0.141, 0.016, 0.393, 0.019);
+  box(amber, 0.271, 0.536, 0, 0.09, 0.013, 0.278, 0.011);
+  box(ink, -0.367, 0.44, 0, 0.081, 0.078, 0.426);
+  for (let i = -2; i <= 2; i++) box(red, -0.371, 0.482, i * 0.084, 0.054, 0.013, 0.038);
+  for (const s of sides) {
+    const z = s * 0.32;
+    box(ochre, -0.12, 0.573, z, 0.309, 0.346, 0.13, 0.021);
+    box(gold, -0.12, 0.75, z, 0.236, 0.227, 0.139, 0.028, 0.014);
+    pipe(steel, [-0.117, 0.765, s * 0.21], [-0.117, 0.765, s * 0.395], 0.097, 10);
+    pipe(chrome, [-0.117, 0.765, s * 0.392], [-0.117, 0.765, s * 0.42], 0.053, 6);
+    hazard(-0.119, 0.868, z, 3, 0.064, 0.069);
+  }
+  // The pouring lip and the falling stream share the same hinge angle.
+  const tilt = (t, active) =>
+    active ? -0.074 - 0.78 * Math.pow(0.5 + 0.5 * Math.sin(2.81 * t), 1.6) : -0.074;
+  part(
+    [-0.117, 0.765, 0],
+    (g, t, active) => {
+      g.rotation.z = tilt(t, active);
+    },
+    ({ cyl, box, ring }) => {
+      cyl(ink, 0, 0, 0, 0.196, 0.393, 0.282, 12, 0.015);
+      cyl(steel, 0, -0.127, 0, 0.222, 0.073, 0.237, 12);
+      ring(vermilion, 0, 0.127, 0, 0.288, 0.038, 0.106, 12);
+      ring(edge, 0, 0.189, 0, 0.296, 0.049, 0.047, 12);
+      cyl(red, 0, 0.201, 0, 0.248, 0.017, 0.248, 12);
+      cyl(amber, 0, 0.215, 0, 0.202, 0.019, 0.202, 12);
+      cyl(glow(0xfff9a5), 0, 0.228, 0, 0.13, 0.013, 0.13, 10);
+      box(steel, 0.27, 0.198, 0, 0.121, 0.061, 0.142);
+      box(amber, 0.268, 0.232, 0, 0.137, 0.019, 0.091);
+    }
+  );
+  part(
+    [0.26, 0.533, 0],
+    (g, t, active) => {
+      const a = tilt(t, active);
+      g.visible = a < -0.458;
+      g.position.x = -0.117 + 0.326 * Math.cos(a) - 0.232 * Math.sin(a);
+      g.scale.y = 0.232 + 0.326 * Math.sin(a) + 0.232 * Math.cos(a);
+    },
+    ({ cyl }) => cyl(glow(0xffed69), 0, 0.499, 0, 0.021, 1, 0.046, 7)
+  );
+}
+
+function matrix(tools) {
+  const { box, cyl, part, grille } = tools;
+  const lilac = 0x9567e7;
+  processBed(tools, lilac);
+  box(ivory, 0, 0.487, 0, 0.756, 0.219, 0.723, 0.06, 0.023);
+  box(steel, 0, 0.598, 0, 0.639, 0.057, 0.59, 0.041, 0.011);
+  box(ink, 0, 0.631, 0, 0.549, 0.048, 0.547, 0.048);
+  cyl(0x106d71, 0, 0.661, 0, 0.249, 0.036, 0.249, 12);
+  for (const s of sides) {
+    const z = s * 0.321;
+    box(steel, s * 0.38, 0.503, 0, 0.019, 0.095, 0.349);
+    box(ice, s * 0.393, 0.508, 0, 0.009, 0.034, 0.221);
+    box(ivory, 0, 0.667, z, 0.734, 0.312, 0.164, 0.029, 0.018);
+    box(steel, 0, 0.697, z + s * 0.082, 0.486, 0.119, 0.021);
+    box(cyan, 0, 0.711, z + s * 0.098, 0.377, 0.036, 0.012);
+    box(lilac, -0.277, 0.718, z, 0.151, 0.332, 0.184, 0.018, 0.014);
+    box(ink, 0.049, 0.829, z, 0.476, 0.017, 0.066);
+    box(chrome, 0.049, 0.841, z, 0.462, 0.014, 0.019);
+    for (const side of sides) {
+      box(yellow, 0.131 * s, 0.688, 0.046 * side, 0.103, 0.017, 0.017);
+      box(chrome, 0.047 * side, 0.688, 0.129 * s, 0.012, 0.017, 0.092);
+      box(ice, 0.147 * s, 0.689, 0.084 * side, 0.027, 0.016, 0.029);
+    }
+  }
+  box(teal, 0, 0.692, 0, 0.181, 0.039, 0.181, 0.014);
+  box(ice, 0, 0.716, 0, 0.113, 0.013, 0.112);
+  box(steel, -0.315, 0.736, 0, 0.123, 0.148, 0.561, 0.021);
+  grille(-0.308, 0.819, 0, 6, 0.086, 0.317);
+  part(
+    [0, 0.863, 0],
+    (g, t, active) => {
+      g.position.x = active ? 0.199 * Math.sin(t * 3.88) : -0.108;
+    },
+    ({ box }) => {
+      box(lilac, 0, 0, 0, 0.096, 0.073, 0.771, 0.015, 0.009);
+      box(ivory, 0, 0.019, 0, 0.137, 0.112, 0.192, 0.019, 0.01);
+      box(steel, 0, 0.075, 0, 0.071, 0.016, 0.111);
+      box(ice, 0, -0.094, 0, 0.014, 0.129, 0.474);
+      box(cyan, 0, -0.162, 0, 0.037, 0.014, 0.482);
+    }
+  );
+}
+
+function dock(tools) {
+  const { box, cyl, pipe, ring, part, hazard } = tools;
+  processBed(tools, yellow);
+  box(ivory, 0, 0.477, 0, 0.807, 0.179, 0.814, 0.099, 0.022);
+  box(ink, 0, 0.562, 0, 0.727, 0.097, 0.713, 0.082, 0.017);
+  ring(blue, 0, 0.613, 0, 0.309, 0.049, 0.022, 20);
+  ring(cyan, 0, 0.626, 0, 0.261, 0.031, 0.023, 20);
+  cyl(steel, 0, 0.622, 0, 0.177, 0.054, 0.164, 12);
+  cyl(cyan, 0, 0.652, 0, 0.119, 0.021, 0.119, 12);
+  for (const s of sides) {
+    const z = s * 0.362;
+    box(ink, 0.405 * s, 0.479, 0, 0.018, 0.091, 0.433);
+    for (let i = -1; i <= 1; i++) box(cyan, 0.418 * s, 0.486, 0.119 * i, 0.009, 0.034, 0.071);
+    box(steel, -0.268, 0.716, z, 0.131, 0.528, 0.119, 0.014);
+    box(gold, -0.268, 0.866, z, 0.159, 0.219, 0.147, 0.027, 0.013);
+    box(ink, -0.268, 0.875, z + s * 0.074, 0.089, 0.131, 0.012);
+    box(ice, -0.268, 0.88, z + s * 0.082, 0.031, 0.099, 0.009);
+    cyl(chrome, -0.268, 1.056, z, 0.018, 0.209, 0.018, 8);
+    cyl(red, -0.268, 1.169, z, 0.032, 0.051, 0.024, 8);
+    box(steel, 0.228, 0.618, z, 0.129, 0.215, 0.114, 0.019);
+    box(gold, 0.228, 0.727, z, 0.149, 0.061, 0.128, 0.018, 0.008);
+    box(cyan, 0.228, 0.763, z, 0.084, 0.021, 0.068);
+    pipe(edge, [-0.262, 0.789, z], [0.231, 0.54, z], 0.025, 6);
+    hazard(0.028, 0.58, z, 4, 0.054, 0.054);
+  }
+  // An orbital habitat suspended over an induction cradle. The hull, two
+  // engine nacelles and their service collar bob together as one rigid body.
+  part(
+    [0, 0.971, 0],
+    (g, t, active) => {
+      g.position.y = 0.971 + (active ? 0.044 * Math.sin(t * 2.07) : 0);
+      g.rotation.z = active ? 0.066 + 0.041 * Math.cos(t * 2.07) : 0.066;
+    },
+    ({ box, at, cyl, ring, lathe, radial }) => {
+      at([0, 0, 0], [0, 0, -pi / 2], () => {
+        lathe(
+          ivory,
+          0,
+          0,
+          0,
+          [
+            [0.119, -0.314],
+            [0.17, -0.162],
+            [0.17, 0.145],
+            [0.148, 0.271],
+            [0.052, 0.432],
+          ],
+          12,
+          true
+        );
+        cyl(ink, 0, 0.201, 0, 0.168, 0.081, 0.159, 12);
+        cyl(cyan, 0, 0.208, 0, 0.167, 0.029, 0.165, 12);
+        cyl(gold, 0, 0.387, 0, 0.093, 0.115, 0.022, 10);
+        cyl(steel, 0, -0.336, 0, 0.133, 0.085, 0.109, 12);
+        cyl(blue, 0, -0.39, 0, 0.091, 0.044, 0.118, 12);
+        cyl(ice, 0, -0.421, 0, 0.063, 0.029, 0.067, 10);
+        ring(gold, 0, -0.113, 0, 0.257, 0.063, 0.083, 16);
+        ring(ice, 0, -0.089, 0, 0.262, 0.015, 0.018, 16);
+        radial(6, 0.194, -0.113, () => box(steel, 0, 0, 0, 0.068, 0.096, 0.107));
+      });
+      for (const s of sides) {
+        const z = s * 0.232;
+        box(steel, 0.034, -0.04, 0.177 * s, 0.221, 0.077, 0.139, 0.015);
+        box(ivory, 0.047, -0.032, z, 0.444, 0.133, 0.134, 0.039, 0.017);
+        box(gold, -0.122, -0.031, z, 0.127, 0.136, 0.14, 0.026, 0.014);
+        box(ink, 0.179, -0.029, z, 0.054, 0.138, 0.144);
+        box(cyan, 0.052, 0.039, z, 0.103, 0.015, 0.067);
+        box(blue, -0.21, -0.032, z, 0.059, 0.095, 0.098, 0.017);
+        box(ice, -0.244, -0.032, z, 0.037, 0.052, 0.056);
+      }
+      cyl(ink, 0.067, 0.152, 0, 0.112, 0.072, 0.106, 12);
+      cyl(blue, 0.067, 0.208, 0, 0.101, 0.063, 0.087, 12);
+      cyl(ice, 0.067, 0.251, 0, 0.086, 0.031, 0.047, 12);
+    }
+  );
+}
+
 const models = {
   hub,
   miner,
@@ -895,6 +1329,13 @@ const models = {
   cutter,
   turner,
   painter,
+  pump,
+  kiln,
+  refinery,
+  chemical,
+  foundry,
+  matrix,
+  dock,
 };
 
 export function machine(type, dir = 0) {

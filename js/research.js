@@ -225,14 +225,132 @@ export const TECH = {
     3,
     6,
     'Орбитальная станция',
-    'После каждого запуска станция возвращает один двигатель и одно ядро для следующей ракеты.',
+    'После первого запуска вы получите один двигатель и одно ядро для будущего флота.',
     ['autolab', 'ceramics'],
     28,
     { steel: 3, core: 1 }
   ),
 };
 
-const GRANTS = [9, 13, 18, 24, 32, 40, 15];
+// The second chapter starts a new grid after orbital launch. Existing
+// factories retain every first-chapter bonus. Independent vertical branches
+// keep early research decisions from blocking progression.
+const INDUSTRY = [
+  [
+    ['kilns', 'Роторные печи', 'speed', 'kiln', 0.25, { steel: 6, gear: 8 }],
+    ['fraction', 'Ректификация', 'speed', 'refinery', 0.25, { aluminum: 12, coke: 10 }],
+    ['ions', 'Ионный обмен', 'speed', 'chemical', 0.3, { acid: 16, plastic: 22 }, 1],
+    ['induction', 'Индукционный нагрев', 'speed', 'foundry', 0.3, { cell: 8, aluminum: 28 }],
+    ['silicon', 'Фотолитография', 'speed', 'matrix', 0.25, { alloy: 18, servo: 6 }],
+    ['vacuum', 'Вакуумная отливка', 'speed', 'kiln foundry', 0.2, { ingot: 16, wafer: 10 }],
+    ['drydock', 'Стапели', 'speed', 'dock', 0.35, { frame: 6, quantum: 4 }, 1],
+    ['assembly', 'Микросборка', 'speed', 'matrix dock', 0.25, { thruster: 6, habitat: 5 }],
+  ],
+  [
+    ['aquifer', 'Глубинный насос', 'speed', 'pump', 0.35, { plate: 24, wire: 20 }],
+    ['pressure', 'Гидравлика', 'speed', 'pipe', 0.4, { aluminum: 10, glass: 18 }],
+    [
+      'rail',
+      'Линейный привод',
+      'speed',
+      'belt bridge splitter sorter tunnel',
+      0.25,
+      { plastic: 22, rubber: 16 },
+    ],
+    ['drills', 'Алмазные коронки', 'speed', 'miner', 0.25, { pcb: 12, cell: 6 }],
+    ['arm', 'Быстрый захват', 'speed', 'loader', 0.3, { servo: 8, alloy: 14 }, 0],
+    ['boosters', 'Турбонасос', 'speed', 'pump pipe', 0.25, { optics: 5, wafer: 10 }],
+    ['mine', 'Карьерные буры', 'speed', 'miner', 0.3, { composite: 26, frame: 5 }],
+    [
+      'network',
+      'Синхронизация',
+      'speed',
+      'belt bridge splitter sorter tunnel loader',
+      0.2,
+      { habitat: 3, thruster: 5 },
+    ],
+  ],
+  [
+    ['drive', 'Электропривод', 'power', 'miner pump', -0.2, { chip: 10, gear: 12 }],
+    ['mirrors', 'Зеркальные поля', 'output', 'solar', 0.4, { glass: 28, aluminum: 10 }, 1],
+    ['loop', 'Замкнутый цикл', 'power', 'chemical refinery', -0.2, { rubber: 20, plastic: 12 }],
+    ['inductor', 'Теплообмен', 'power', 'foundry kiln', -0.2, { cell: 12, pcb: 10 }],
+    ['fusion', 'Сверхпроводящая катушка', 'output', 'reactor', 0.35, { alloy: 24, servo: 8 }],
+    ['cryogenic', 'Криогенная шина', 'power', 'processor matrix', -0.25, { wafer: 9, optics: 6 }, 3],
+    ['reactors', 'Плазменное кольцо', 'output', 'reactor', 0.25, { quantum: 8, frame: 5 }],
+    ['storage', 'Энергонакопители', 'power', 'dock launchpad', -0.3, { habitat: 4, thruster: 6 }],
+  ],
+  [
+    ['field', 'Спектрометр', 'labs', 'lab', 0.25, { lens: 5, chip: 12 }],
+    ['catalysis', 'Катализ', 'speed', 'smelter', 0.35, { coke: 16, alumina: 12 }],
+    ['ceramic', 'Керамические фильтры', 'power', 'lab assembler', -0.25, { rubber: 20, acid: 8 }, 2],
+    ['logic', 'Промышленные ПЛК', 'speed', 'assembler', 0.25, { cell: 12, pcb: 14 }],
+    ['micro', 'Микроанализ', 'labs', 'lab', 0.35, { alloy: 22, servo: 9 }],
+    ['laser', 'Лазерная резка', 'speed', 'cutter painter turner', 0.5, { ingot: 12, wafer: 14 }],
+    ['qubit', 'Квантовый синтез', 'speed', 'processor', 0.4, { quantum: 8, composite: 22 }, 2],
+    ['swarm', 'Рой манипуляторов', 'speed', 'assembler chemical refinery', 0.3, { thruster: 5, habitat: 6 }],
+  ],
+];
+const captions = {
+  miner: 'Бур',
+  pump: 'Насос',
+  pipe: 'Трубопровод',
+  belt: 'Конвейер',
+  bridge: 'Перекрёсток',
+  splitter: 'Делитель',
+  sorter: 'Сортировщик',
+  tunnel: 'Туннель',
+  loader: 'Выгрузчик',
+  refinery: 'Нефтезавод',
+  kiln: 'Промышленная печь',
+  foundry: 'Литейная',
+  chemical: 'Химзавод',
+  matrix: 'Чистая комната',
+  dock: 'Верфь',
+  solar: 'Панель',
+  reactor: 'Реактор',
+  processor: 'Синтезатор',
+  lab: 'Лаборатория',
+  assembler: 'Сборщик',
+  smelter: 'Плавильня',
+  launchpad: 'Космодром',
+  cutter: 'Штамп',
+  turner: 'Поворотник',
+  painter: 'Колоризатор',
+};
+const descriptions = {
+  speed: 'Скорость',
+  power: 'Энергопотребление',
+  output: 'Мощность',
+  labs: 'Прирост науки',
+};
+const bonuses = { speed: {}, power: {}, output: {}, labs: {} };
+for (const [lane, branch] of INDUSTRY.entries())
+  for (const [column, entry] of branch.entries()) {
+    const [id, name, effect, list, amount, cost, extra] = entry;
+    const types = list.split(' '),
+      need = column ? [branch[column - 1][0]] : [];
+    if (extra != null) need.push(INDUSTRY[extra][column - 1][0]);
+    const desc =
+      descriptions[effect] +
+      ' ' +
+      (amount > 0 ? '+' : '−') +
+      Math.round(Math.abs(amount) * 100) +
+      '%. ' +
+      types.map((t) => captions[t]).join(' · ');
+    TECH[id] = node(lane, 7 + column, name, desc, need, [55, 90, 140, 210, 310, 450, 620, 840][column], cost);
+    TECH[id].machines = types;
+    for (const type of types) (bonuses[effect][type] ??= []).push([id, amount]);
+  }
+export function boost(s, effect, type) {
+  const mods = bonuses[effect]?.[type];
+  if (!mods || !s.tech) return 1;
+  let result = 1;
+  for (let i = 0; i < mods.length; i++) if (s.tech[mods[i][0]]) result += mods[i][1];
+  return result;
+}
+
+const GRANTS = [9, 13, 18, 24, 32, 40, 60, 90, 130, 180, 260, 360, 540, 750, 980];
 export function scienceGrant(stageIndex, s) {
   return Math.round((GRANTS[stageIndex] || 0) * (s?.tech?.journal ? 1.5 : 1));
 }

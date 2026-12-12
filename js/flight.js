@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import { Ark } from './ark.js';
 import { Launch } from './launch.js';
 const PI = Math.PI,
   clamp = (x, a, b) => Math.max(a, Math.min(x, b));
@@ -38,13 +39,17 @@ export class Flight {
     view.scene.add(...this.fleet);
     this.clock = 0;
   }
-  launch() {
+  launch(final = false) {
     this.stopTour();
-    const pad = Object.values(this.view.placed).find((p) => p.b.type === 'launchpad');
+    const pad = Object.values(this.view.placed).find((p) => p.b.type === (final ? 'dock' : 'launchpad'));
     this.pad = pad;
     if (pad) pad.group.visible = false;
     const { x, z } = pad?.b || { x: 0, z: -3 };
-    this.movie = new Launch(this.view.scene, x, z);
+    this.view.target.set(x, 0, z);
+    this.view.move(0, 0);
+    this.view.ground.reveal(x, z, 24);
+    const Sequence = final ? Ark : Launch;
+    this.movie = new Sequence(this.view.scene, x, z);
     this.clock = 0;
   }
   finish() {

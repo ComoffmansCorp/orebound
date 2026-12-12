@@ -4,10 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#101923">
-  <meta name="description" content="OREBOUND — стройте автоматические фабрики на далёком спутнике и отправьте первую ракету на орбиту.">
-  <title>OREBOUND — орбитальная фабрика</title>
+  <meta name="description" content="OREBOUND — стройте автоматические фабрики на девяти островах и ведите спасательный флот к далёкой звезде.">
+  <title>OREBOUND — Последний рассвет</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="game.css">
+  <link rel="stylesheet" href="journal.css">
+  <link rel="stylesheet" href="atlas.css">
+  <link rel="stylesheet" href="milestones.css">
 </head>
 <body>
   <canvas id="world" aria-label="Игровое поле. Перемещайтесь мышью или клавишами WASD"></canvas>
@@ -22,7 +25,7 @@
   </header>
   <div id="objective" class="metal"></div>
   <nav id="shortcuts" aria-label="Меню фабрики"></nav>
-  <div id="radar" class="metal"><canvas id="map" width="360" height="222" aria-label="Мини-карта"></canvas><div class="map-caption"><span><i class="led"></i>Сектор 01</span><button aria-label="К базе" data-tip="Вернуться к базе · H" data-act="home"></button></div></div>
+  <div id="radar" class="metal"><canvas id="map" width="360" height="222" aria-label="Мини-карта"></canvas><div class="map-caption"><button class="map-link" data-act="atlas" data-tip="Карта архипелага · M"><i class="led"></i><span id="region">Карта · M</span></button><button aria-label="К базе" data-tip="Вернуться к базе · H" data-act="home"></button></div></div>
   <div id="camera"></div>
   <div id="buildbar">
     <div id="buildinfo" class="metal" hidden></div>

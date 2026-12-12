@@ -9,6 +9,9 @@ import {
   advance,
   createGame,
   fulfill,
+  isLocal,
+  isFluid,
+  meetsStage,
   order,
   remove,
   research,
@@ -120,9 +123,20 @@ const locations = [...cells]
   .sort(([x, z], [a, b]) => Math.hypot(x, z) - Math.hypot(a, b));
 function fit(s, id, d) {
   const template = design(id, s.stage);
+  // Industrial templates deliberately leave spaces for a physical extractor
+  // instead of using a loader. In this isolated rotation test reserve those
+  // spaces too. The campaign test routes the actual deposits.
+  const raw = Object.keys(RECIPES[id]?.input || {}).filter(isLocal);
+  const feeds = raw.map((item, index) => ({
+    type: isFluid(item) ? 'pump' : 'miner',
+    x: index === 0 ? -1 : 0,
+    z: index === 0 ? 0 : -1,
+    dir: index === 0 ? 0 : 1,
+    item,
+  }));
   for (const [x, z] of locations) {
     if (oreFor[id] && ores[x + ',' + z] !== oreFor[id]) continue;
-    const tiles = orient(template, x, z, d);
+    const tiles = orient([...template, ...feeds], x, z, d);
     if (tiles.every((b) => !at(s, b) && !obstruction(b.x, b.z))) return tiles;
   }
   assert.fail('No open space for ' + id + ' facing ' + d);
@@ -137,8 +151,9 @@ test('all blueprints produce the intended item in all four map orientations', ()
     for (let dir = 0; dir < DIR.length; dir++) {
       const s = createGame(ores, initial, 0);
       s.stage = STAGES.length - 1;
-      for (const item of Object.keys(ITEMS)) if (!PARTS[item]) s.stock[item] = 50;
+      for (const item of Object.keys(ITEMS)) if (!PARTS[item] && !isLocal(item)) s.stock[item] = 50;
       const tiles = fit(s, id, dir);
+      for (const t of tiles) if (t.item) s.ores[key(t)] = t.item;
       assert.equal(new Set(tiles.map(key)).size, tiles.length);
       assert.equal(tiles.filter((b) => b.type === 'depot').length, 1);
       const stock = { ...s.stock };
@@ -151,7 +166,7 @@ test('all blueprints produce the intended item in all four map orientations', ()
       for (const item of Object.keys(ITEMS)) {
         assert.equal(s.stock[item], stock[item] - (cost[item] || 0));
       }
-      until(s, () => s.delivered[id] > 0, 20);
+      until(s, () => s.delivered[id] > 0, 30);
       assert.equal(s.delivered[id], 1, id + ' facing ' + dir);
       assert.equal(s.stock[id], stock[id] - (cost[id] || 0) + 1);
     }
@@ -208,9 +223,9 @@ test('iron, copper and quartz veins stay infinite across two simulated hours and
   }
 });
 
-test('free play retains launches, upgrades, two crossing loads and splitter priority', () => {
+test('the first launch retains upgrades, two crossing loads and splitter priority', () => {
   const s = start();
-  s.stage = STAGES.length - 1;
+  s.stage = 6;
   s.stock.rocket = 1;
   s.science = 20;
   ok(advance(s));
@@ -228,12 +243,54 @@ test('free play retains launches, upgrades, two crossing loads and splitter prio
   for (const b of tiles) ok(construct(s, [b]));
   until(s, () => at(s, tiles[2]).lanes.length === 2 && at(s, tiles[4]).next === 1);
   const copy = roundTrip(s);
-  assert.ok(copy.won);
+  assert.equal(copy.won, false);
+  assert.equal(copy.stage, 7);
   assert.equal(copy.launches, 1);
   assert.equal(copy.upgrades.belts, 1);
   ticks(s, 600);
   ticks(copy, 600);
   assert.deepEqual(copy, s);
+});
+
+test('free play needs a real ark dispatch and supports repeat launches after reload', () => {
+  const s = start();
+  s.stage = STAGES.length - 1;
+  s.launches = 1;
+  s.upgrades.production = 3;
+  for (const id of [
+    'alloy',
+    'pcb',
+    'servo',
+    'quantum',
+    'optics',
+    'habitat',
+    'thruster',
+    'gear',
+    'steel',
+    'lens',
+    'plate',
+    'wire',
+  ]) {
+    s.stock[id] = 1000;
+  }
+  for (let x = -2; x <= 2; x++) ok(construct(s, [{ type: 'reactor', x, z: -3, dir: 0 }]));
+  for (const id of ['computer', 'computer', 'computer', 'computer', 'computer', 'ark', 'ark', 'ark']) {
+    ok(construct(s, fit(s, id, 0), id));
+  }
+  assert.ok(advance(s));
+  until(s, () => meetsStage(s), 260);
+  const first = roundTrip(s);
+  ok(advance(first));
+  assert.ok(first.won);
+  assert.equal(first.stage, 14);
+  assert.equal(first.launches, 2);
+  assert.equal(first.stock.ark, s.stock.ark - STAGES[14].need.ark);
+  const resumed = roundTrip(first);
+  until(resumed, () => meetsStage(resumed), 260);
+  ok(advance(resumed));
+  assert.equal(resumed.launches, 3);
+  assert.equal(resumed.stage, 14);
+  assert.ok(roundTrip(resumed).won);
 });
 
 test('save imports reject incompatible or unavailable jobs, recipes and parts', () => {

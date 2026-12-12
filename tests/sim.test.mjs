@@ -278,7 +278,7 @@ test('repainting returns the original part if cancelled and loaders list owned p
   assert.equal(s.stock.part203, 0);
 });
 
-test('all seven contracts, two launches and all 28 technologies on the real map without grants', () => {
+test('all seven original contracts, two rockets and all 28 early technologies without injected resources', () => {
   const s = createGame(ores, starter);
   function build(type, x, z, dir = 0, id) {
     ok(obstruction(x, z));
@@ -351,16 +351,20 @@ test('all seven contracts, two launches and all 28 technologies on the real map 
   claim();
   produce('rocket', 1);
   claim();
-  assert.equal(s.won, true);
+  assert.equal(s.won, false);
+  assert.equal(s.stage, 7);
   assert.equal(s.launches, 1);
   assert.ok(s.t < 900);
   produce('rocket', 1);
-  claim();
-  assert.equal(s.launches, 2);
+  assert.ok(s.stock.rocket >= 1);
+  assert.ok(advance(s));
+  assert.equal(s.launches, 1);
 
-  // Free play remains productive. Earn every remaining node using the same
+  // Earn every remaining first-chapter node using the same
   // factory and the original laboratory; no stock or science is injected.
-  const tree = Object.keys(TECH).sort((a, b) => TECH[a].stage - TECH[b].stage);
+  const tree = Object.keys(TECH)
+    .filter((id) => TECH[id].stage <= 6)
+    .sort((a, b) => TECH[a].stage - TECH[b].stage);
   for (const id of tree) {
     if (s.tech[id]) continue;
     const node = TECH[id];

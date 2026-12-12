@@ -88,6 +88,32 @@ function transport(type, from, dir) {
       );
     }
   }
+  if (type === 'pipe') {
+    const ring = (t, r, j) => {
+      const [x, z, dx, dz] = path(from, dir, t),
+        a = (j * PI) / 5;
+      return [x - r * dz * Math.cos(a), 0.228 + r * Math.sin(a), z + r * dx * Math.cos(a)];
+    };
+    for (let j = 0; j < 10; j++)
+      for (let i = 0; i < 10; i++) {
+        const t0 = i / 10,
+          t1 = t0 + 0.1,
+          r = i === 1 || i === 8 ? 0.212 : 0.168;
+        const c = r > 0.2 ? '#f3a927' : j === 2 ? '#49ffd5' : j === 4 ? '#264656' : '#5790ab';
+        quad(ring(t0, r, j), ring(t1, r, j), ring(t1, r, j + 1), ring(t0, r, j + 1), c);
+        if (r > 0.2)
+          for (const t of [t0, t1])
+            quad(ring(t, r, j), ring(t, r, j + 1), ring(t, 0.168, j + 1), ring(t, 0.168, j), '#344c62');
+      }
+    const [x, z, dx, dz] = path(from, dir, 0.5);
+    box(x, 0.068, z, 0.48, 0.12, 0.48, dark);
+    tri(
+      [x + 0.18 * dx, 0.41, z + 0.18 * dz],
+      [x - 0.125 * dx - dz * 0.106, 0.41, z - 0.125 * dz + dx * 0.106],
+      [x - 0.125 * dx + dz * 0.106, 0.41, z - 0.125 * dz - dx * 0.106],
+      '#d2fff9'
+    );
+  }
   if (type === 'belt') ribbon(from, dir, 0);
   if (type === 'bridge') {
     ribbon(0, 0, 0);
@@ -162,7 +188,8 @@ function transport(type, from, dir) {
   return mesh;
 }
 export function model(type, dir = 0, from = dir) {
-  if (!['belt', 'loader', 'bridge', 'splitter', 'sorter', 'tunnel'].includes(type)) return machine(type, dir);
+  if (!['belt', 'pipe', 'loader', 'bridge', 'splitter', 'sorter', 'tunnel'].includes(type))
+    return machine(type, dir);
   let k = type + dir + from;
   if (!templates.has(k)) templates.set(k, transport(type, from, dir));
   return templates.get(k).clone();
@@ -173,6 +200,7 @@ export function incoming(s, b) {
       other = s.buildings[b.x - a + ',' + (b.z - c)];
     if (
       other &&
+      (b.type === 'pipe') === (other.type === 'pipe' || other.type === 'pump') &&
       ((other.dir === d && !['hub', 'solar', 'lab', 'depot', 'reactor'].includes(other.type)) ||
         other.type === 'bridge' ||
         (other.type === 'splitter' && (other.dir + 2) % 4 !== d))
@@ -206,7 +234,11 @@ export function parcel(id) {
     geometry.rotateX(-PI / 2);
     geometry.rotateY((-dir * PI) / 2);
     add(geometry, 0, 0.02, 0, color);
-  } else if (['iron', 'copper', 'quartz'].includes(id)) {
+  } else if (id === 'water' || id === 'oil') {
+    add(new T.IcosahedronGeometry(0.088, 1), 0, 0.068, 0, id === 'water' ? '#69e7ff' : '#bc70ff');
+  } else if (
+    ['iron', 'copper', 'quartz', 'coal', 'lithium', 'titanium', 'sulfur', 'bauxite', 'iridium'].includes(id)
+  ) {
     add(new T.DodecahedronGeometry(0.143), -0.047, 0.115, 0.014, color);
     add(new T.IcosahedronGeometry(0.115), 0.067, 0.105, 0.039, color);
     add(new T.IcosahedronGeometry(0.094), 0.015, 0.15, -0.06, color);
